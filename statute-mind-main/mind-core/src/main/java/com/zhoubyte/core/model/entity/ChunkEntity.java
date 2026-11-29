@@ -1,4 +1,4 @@
-package com.zhoubyte.core.model;
+package com.zhoubyte.core.model.entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;

@@ -14,6 +14,8 @@ scorpio:
       - xlsm
       - pdf
     import-file-size: 10
+    task-lock-time: 10
+    upload-temp-path: /Users/zhoubyte/project/tmp
   chunk:
     chunk-size: 500
     overlap: 50

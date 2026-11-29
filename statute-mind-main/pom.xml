@@ -17,7 +17,6 @@
         <module>document-import</module>
         <module>mind-core</module>
         <module>mind-common</module>
-        <module>sync-broker-redis</module>
     </modules>
     <packaging>pom</packaging>
 

@@ -19,4 +19,14 @@ public class ImportProperties {
      */
     private Integer importFileSize;
 
+    /**
+     * 单次导入文件的锁时长，单位为分钟
+     */
+    private Integer taskLockTime;
+
+    /**
+     * 分片上传的临时目录
+     */
+    private String uploadTempPath;
+
 }

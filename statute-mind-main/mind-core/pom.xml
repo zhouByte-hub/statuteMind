@@ -61,6 +61,13 @@
             <version>3.5.18.1</version>
         </dependency>
 
+        <!-- 3.5.9+ 分页等依赖 jsqlparser 的拦截器拆分至此包，需单独引入 -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-jsqlparser</artifactId>
+            <version>3.5.18.1</version>
+        </dependency>
+
         <dependency>
             <groupId>com.zhoubyte</groupId>
             <artifactId>document-import</artifactId>

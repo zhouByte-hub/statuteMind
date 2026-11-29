@@ -1,10 +1,13 @@
 package com.zhoubyte.core.controller;
 
-import com.zhoubyte.core.response.Result;
+import com.zhoubyte.core.model.Result;
 import com.zhoubyte.core.service.ImportService;
 import com.zhoubyte.core.utils.ClientIpUtils;
+import com.zhoubyte.core.model.request.InitUploadRequest;
+import com.zhoubyte.s3.UploadState;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -22,13 +25,45 @@ public class ImportDataController {
         return Result.success(importService.supportFileExtensions());
     }
 
-    @PostMapping(value = "/start")
-    public Result importFile(@RequestParam("fileList") List<MultipartFile> fileList, HttpServletRequest request) {
+    @PostMapping(value = "/task:start")
+    public Result importFile(@RequestParam("fileList") List<UploadState> fileList, HttpServletRequest request) {
         if(fileList == null) {
             throw new IllegalArgumentException("需要导入的文件不能为空");
         }
         String clientIp = ClientIpUtils.getClientIp(request);
-        return Result.success(importService.importFile(fileList, clientIp));
+        return Result.success(importService.createImportTask(fileList, clientIp));
     }
+
+    @PostMapping(value = "/uploadTask:init")
+    public Result initUploadTask(@RequestBody InitUploadRequest uploadRequest) {
+        try{
+            return Result.success(importService.initUploadTask(uploadRequest));
+        }catch (Exception e){
+            return Result.failed(HttpStatus.BAD_REQUEST.value(), e.getMessage());
+        }
+    }
+
+    @PostMapping(value = "/uploadFileChunk")
+    public Result uploadFileChunk(@RequestParam("uploadId") String uploadId,
+                                  @RequestParam("chunkIndex") int chunkIndex,
+                                  @RequestParam("md5") String chunkMd5,
+                                  @RequestParam("file") MultipartFile file) {
+        try{
+            return Result.success(importService.uploadFileChunk(uploadId, chunkIndex, chunkMd5, file));
+        }catch (Exception e){
+            return Result.failed(HttpStatus.BAD_REQUEST.value(), e.getMessage());
+        }
+    }
+
+    @PostMapping(value = "/uploadFileChunk:merge")
+    public Result mergeUploadFileChunk(@RequestParam("uploadId") String uploadId) {
+        try{
+            return Result.success(importService.fileChunkMerge(uploadId));
+        }catch (Exception e){
+            return Result.failed(HttpStatus.BAD_REQUEST.value(), e.getMessage());
+        }
+    }
+
+
 
 }

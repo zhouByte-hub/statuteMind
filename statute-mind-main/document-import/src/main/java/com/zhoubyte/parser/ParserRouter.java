@@ -1,17 +1,13 @@
 package com.zhoubyte.parser;
 
 import com.zhoubyte.block.ParsedDocument;
-import com.zhoubyte.config.ImportProperties;
-import com.zhoubyte.context.ScorpioContext;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
-import com.zhoubyte.context.parseContext.DocumentParseStep;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -22,18 +18,8 @@ import java.util.stream.Collectors;
 public class ParserRouter {
 
     private final List<DocumentParser> parsers;
-    private final ImportProperties importProperties;
 
-    public List<String> supportedExtensions() {
-        return importProperties.getSupport();
-    }
-
-    public Integer importFileSize(){
-        return importProperties.getImportFileSize();
-    }
-
-    public ParsedDocument parse(InputStream inputStream, String filename, DocumentParseContext context) throws IOException {
-        byte[] data = inputStream.readAllBytes();
+    public ParsedDocument parse(byte[] data, String filename, DocumentParseContext context) throws IOException {
         if(StringUtils.isEmpty(filename)) {
             throw new RuntimeException("导入的文件未解析到文件名");
         }

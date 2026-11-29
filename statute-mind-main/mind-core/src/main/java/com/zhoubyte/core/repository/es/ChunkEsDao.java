@@ -5,7 +5,7 @@ import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import com.zhoubyte.core.common.EsIndexConstant;
-import com.zhoubyte.core.model.ChunkEntity;
+import com.zhoubyte.core.model.entity.ChunkEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.zhoubyte.block.Block;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
 import com.zhoubyte.s3.FileStorageService;
+import com.zhoubyte.s3.UploadState;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,9 +61,9 @@ public class WordParagraphElementParser implements WordElementParser {
             if (data == null) {
                 return Optional.empty();
             }
-            String url = fileStorageService.upload(data.getData(), this.resolveFileName(data));
+            UploadState state = fileStorageService.upload(data.getData(), this.resolveFileName(data));
             ObjectNode json = OBJECT_MAPPER.createObjectNode();
-            json.put("url", url);
+            json.put("url", state.getAbsolutePath());
             json.put("description", this.resolveDescription(picture, data));
             return Optional.of(Block.image(OBJECT_MAPPER.writeValueAsString(json), null));
         } catch (Exception e) {

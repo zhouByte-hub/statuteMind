@@ -1,4 +1,4 @@
-package com.zhoubyte.core.response;
+package com.zhoubyte.core.model;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
