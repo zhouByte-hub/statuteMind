@@ -1,7 +1,7 @@
 package com.zhoubyte.core.repository.db;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.zhoubyte.core.model.entity.ImportTaskEntity;
+import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
 import org.apache.ibatis.annotations.Mapper;
 
 @Mapper

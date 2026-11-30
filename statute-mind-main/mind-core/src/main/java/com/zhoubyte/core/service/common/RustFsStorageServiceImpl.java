@@ -48,7 +48,7 @@ public class RustFsStorageServiceImpl implements FileStorageService {
                 .bucket(rustFsConfig.getBucketName())
                 .key(key), RequestBody.fromBytes(data));
         Path uploadFilePath = Path.of(rustFsConfig.getEndpoint(), rustFsConfig.getBucketName(), key);
-        return new UploadState(key, uploadFilePath.toAbsolutePath().toString());
+        return new UploadState(key, uploadFilePath.toAbsolutePath().toString(), fileName + "." + extension);
     }
 
     @Override

@@ -45,7 +45,7 @@ public class WordParser implements DocumentParser{
                         .filter(item -> item.support(bodyElement))
                         .findFirst()
                         .orElse(applicationContext.getBean(WordDefaultElementParser.DEFAULT_ELEMENT_PARSER, WordElementParser.class));
-                List<Block> blocks = wordElementParser.parseWordElement(bodyElement, context);
+                List<Block> blocks = wordElementParser.parseWordElement(bodyElement, context, filename);
                 if(blocks == null || blocks.isEmpty()) {
                     String elementParserName = wordElementParser.getClass().getSimpleName();
                     log.info("{}内容解析器解析出的内容为空", elementParserName);

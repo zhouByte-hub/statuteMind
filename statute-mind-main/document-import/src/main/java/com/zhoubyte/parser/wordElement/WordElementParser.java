@@ -11,6 +11,6 @@ public interface WordElementParser {
 
     boolean support(IBodyElement element);
 
-    List<Block> parseWordElement(IBodyElement element, DocumentParseContext context);
+    List<Block> parseWordElement(IBodyElement element, DocumentParseContext context, String filename);
 
 }

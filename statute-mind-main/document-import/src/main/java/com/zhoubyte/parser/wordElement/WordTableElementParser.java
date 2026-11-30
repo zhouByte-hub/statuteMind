@@ -22,7 +22,7 @@ public class WordTableElementParser implements WordElementParser{
     }
 
     @Override
-    public List<Block> parseWordElement(IBodyElement element, DocumentParseContext context) {
+    public List<Block> parseWordElement(IBodyElement element, DocumentParseContext context, String filename) {
         XWPFTable table = (XWPFTable) element;
         List<String> tableTitle = new LinkedList<>();
         List<List<String>> rows = new LinkedList<>();
@@ -44,7 +44,7 @@ public class WordTableElementParser implements WordElementParser{
             return List.of();
         }
         String markdown = MarkdownUtils.toMarkdown(tableTitle, rows);
-        return List.of(Block.table(markdown, 0));
+        return List.of(Block.table(markdown, 0, filename));
     }
 
 

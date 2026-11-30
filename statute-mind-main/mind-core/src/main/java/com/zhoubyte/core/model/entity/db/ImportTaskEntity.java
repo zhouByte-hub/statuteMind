@@ -1,4 +1,4 @@
-package com.zhoubyte.core.model.entity;
+package com.zhoubyte.core.model.entity.db;
 
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;

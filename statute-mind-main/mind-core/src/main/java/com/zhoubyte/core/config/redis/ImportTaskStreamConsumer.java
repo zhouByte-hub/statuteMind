@@ -1,5 +1,12 @@
 package com.zhoubyte.core.config.redis;
 
+import com.zhoubyte.chunk.ChunkResult;
+import com.zhoubyte.core.model.dto.ImportTaskStatus;
+import com.zhoubyte.core.model.entity.db.ChunkEntity;
+import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
+import com.zhoubyte.core.repository.db.ChunkMapper;
+import com.zhoubyte.core.service.ChunkService;
+import io.micrometer.common.util.StringUtils;
 import tools.jackson.core.type.TypeReference;
 import com.zhoubyte.block.ParsedDocument;
 import com.zhoubyte.chunk.StructureAwareChunk;
@@ -7,7 +14,7 @@ import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.context.ScorpioContext;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
 import com.zhoubyte.core.common.RedisConstant;
-import com.zhoubyte.core.model.entity.ChunkEntity;
+import com.zhoubyte.core.model.entity.es.ChunkIndex;
 import com.zhoubyte.core.repository.db.ImportTaskMapper;
 import com.zhoubyte.parser.ParserRouter;
 import com.zhoubyte.s3.FileStorageService;
@@ -48,6 +55,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     private final EmbeddingModel embeddingModel;
     private final ObjectMapper objectMapper;
     private final ImportTaskMapper importTaskMapper;
+    private final ChunkService chunkService;
 
     @Value("${scorpio.chunk.cjk-size:2}")
     private Integer cjkSize;
@@ -57,7 +65,19 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         StreamOperations<String, Object, Object> streamOperations = redisTemplate.opsForStream();
         Map<String, Object> messageBody = message.getValue();
         String ip = messageBody.get("clientIp").toString();
+        if(StringUtils.isEmpty(ip)) {
+            throw new RuntimeException("导入任务的ClientIP为空");
+        }
         List<UploadState> fileList = objectMapper.readValue(messageBody.get("uploadedFileList").toString(), new TypeReference<List<UploadState>>() {});
+        if(fileList == null || fileList.isEmpty()) {
+            log.info("已导入文件列表为空");
+            return;
+        }
+        if(!messageBody.containsKey("taskId")) {
+            throw new RuntimeException("非法导入任务");
+        }
+        String taskId = messageBody.get("taskId").toString();
+        this.updateImportTaskStatus(taskId, ImportTaskStatus.INVOKE);
         // 判断当前用户是否存在导入任务
         String importLock = RedisConstant.PARSE_LOCK + ip;
         if(redisTemplate.hasKey(importLock)) {
@@ -67,51 +87,64 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
             throw new IllegalArgumentException("单次导入最多支持"+importProperties.getImportFileSize()+"个文件");
         }
         redisTemplate.opsForValue().set(importLock, "1", Duration.ofMinutes(importProperties.getTaskLockTime()));
-        List<CompletableFuture<ParsedDocument>> futureList = new ArrayList<>();
+        List<CompletableFuture<Void>> futureList = new ArrayList<>();
         DocumentParseContext documentParseContext = scorpioContext.getDocumentParseContext();
         for (UploadState uploadState : fileList) {
-            CompletableFuture<ParsedDocument> futureItem = CompletableFuture.supplyAsync(() -> {
+            // 解析分块
+            CompletableFuture<Void> futureItem = CompletableFuture.runAsync(() -> {
                 try {
                     UploadFileMetadata fileMetadata = fileStorageService.getUploadFileMetadata(uploadState.getKey());
                     byte[] fileData = fileStorageService.getFileContent(uploadState.getKey());
-                    return parserRouter.parse(fileData, fileMetadata.getFilename(), documentParseContext);
+                    ParsedDocument parse = parserRouter.parse(fileData, fileMetadata.getFilename(), documentParseContext);
+                    if(parse != null) {
+                        // 分片向量化 -> 入库
+                        List<ChunkResult> chunk = structureAwareChunk.chunk(parse);
+                        List<ChunkEntity> chunkEntityList = chunk.stream().map(chunkResult -> {
+                            // 预处理
+                            String preTokenizer = SimpleTokenizer.preHandleTokenizer(chunkResult.getContent(), cjkSize);
+                            ChunkEntity chunkEntity = ChunkEntity.builder()
+                                    .title(chunkResult.getTitle())
+                                    .sourceFile(uploadState.getFilename())
+                                    .targetFile(uploadState.getAbsolutePath())
+                                    .content(chunkResult.getContent())
+                                    .contentTok(preTokenizer)
+                                    .sparse(sparseEncoder.encodeIndex(preTokenizer))
+                                    .sectionPath(chunkResult.getSectionPath())
+                                    .blockType(chunkResult.getBlockType())
+                                    .page(chunkResult.getPage())
+                                    .taskId(taskId)
+                                    .build();
+                            float[] chunkEmbed = embeddingModel.embed(chunkResult.getContent());
+                            chunkEntity.setEmbedding(chunkEmbed);
+                            return chunkEntity;
+                        }).toList();
+                        chunkService.saveOrUpdateBatch(chunkEntityList);
+                        // todo 提交同步消息
+                    }else {
+                        log.error("解析失败，解析对象为空");
+                    }
                 } catch (IOException e) {
                     log.error("{}分块失败，{}", uploadState.getKey(), e.getMessage());
-                    return null;
                 }
             }, fileImportExecutor);
             futureList.add(futureItem);
         }
-        // 等待全部完成 + 收集分块结果
+        // 等待全部完成
         CompletableFuture.allOf(futureList.toArray(new CompletableFuture[0])).join();
-        List<ParsedDocument> resultList = futureList.stream().map(CompletableFuture::join).toList();
-        // 分片向量化 -> 入库
-        List<ChunkEntity> list = resultList.stream().filter(Objects::nonNull).map(structureAwareChunk::chunk)
-                .flatMap(List::stream)
-                .map(chunkResult -> {
-                    String chunkId = "chunk-" + UUID.randomUUID();
-                    // 预处理
-                    String preTokenizer = SimpleTokenizer.preHandleTokenizer(chunkResult.getContent(), cjkSize);
-                    ChunkEntity chunkEntity = ChunkEntity.builder()
-                            .chunkId(chunkId)
-                            .title(chunkResult.getTitle())
-                            .sourceFile(chunkResult.getSourceFilename())
-                            .targetFile(null)
-                            .content(chunkResult.getContent())
-                            .contentTok(preTokenizer)
-                            .sparse(sparseEncoder.encodeIndex(preTokenizer))
-                            .embedding(null)
-                            .sectionPath(chunkResult.getSectionPath())
-                            .blockType(chunkResult.getBlockType())
-                            .page(chunkResult.getPage())
-                            .build();
-                    float[] chunkEmbed = embeddingModel.embed(chunkResult.getContent());
-                    chunkEntity.setEmbedding(chunkEmbed);
-                    return chunkEntity;
-                }).toList();
-        // todo 批量入库
-
+        // 释放一系列资源
         redisTemplate.delete(importLock);
         streamOperations.acknowledge(RedisConstant.IMPORT_STREAM_GROUP_NAME, message);
+        this.updateImportTaskStatus(taskId, ImportTaskStatus.END);
+    }
+
+
+    private void updateImportTaskStatus(String taskId, ImportTaskStatus taskStatus) {
+        ImportTaskEntity taskEntity = importTaskMapper.selectById(taskId);
+        if(taskEntity == null) {
+            throw new RuntimeException("当前导入任务未创建");
+        }
+        if((taskStatus == ImportTaskStatus.INVOKE && taskEntity.getTaskStatus() == ImportTaskStatus.UN_INVOKE)) {
+
+        }
     }
 }

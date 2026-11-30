@@ -1,4 +1,4 @@
-package com.zhoubyte.core.model.entity;
+package com.zhoubyte.core.model.entity.es;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -8,15 +8,13 @@ import lombok.experimental.Accessors;
 
 import java.util.Map;
 
-/**
- * 分片实体类（索引 mapping 由 ElasticsearchConfig.chunkIndexInitializer 维护）
- */
+
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
 @Accessors(chain = true)
 @Builder
-public class ChunkEntity {
+public class ChunkIndex {
 
     private String chunkId;                     // 分片ID（ES文档 _id）
 

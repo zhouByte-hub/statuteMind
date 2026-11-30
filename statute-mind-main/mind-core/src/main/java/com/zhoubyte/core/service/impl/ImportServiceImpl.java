@@ -1,33 +1,22 @@
 package com.zhoubyte.core.service.impl;
 
-import com.zhoubyte.block.ParsedDocument;
-import com.zhoubyte.chunk.StructureAwareChunk;
 import com.zhoubyte.config.ImportProperties;
-import com.zhoubyte.context.ScorpioContext;
-import com.zhoubyte.context.parseContext.DocumentParseContext;
 import com.zhoubyte.core.common.RedisConstant;
 import com.zhoubyte.core.model.dto.ImportTaskStatus;
-import com.zhoubyte.core.model.entity.ChunkEntity;
-import com.zhoubyte.core.model.entity.ImportTaskEntity;
+import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
 import com.zhoubyte.core.model.response.FileMergeResponse;
 import com.zhoubyte.core.model.response.ImportTaskResponse;
 import com.zhoubyte.core.repository.db.ImportTaskMapper;
 import com.zhoubyte.core.service.ImportService;
-import com.zhoubyte.parser.ParserRouter;
 import com.zhoubyte.s3.FileStorageService;
 import com.zhoubyte.core.model.dto.UploadMeta;
 import com.zhoubyte.core.model.request.InitUploadRequest;
 import com.zhoubyte.core.model.response.InitUploadResponse;
 import com.zhoubyte.core.model.response.UploadTaskProgress;
-import com.zhoubyte.s3.UploadFileMetadata;
 import com.zhoubyte.s3.UploadState;
-import com.zhoubyte.utils.SimpleTokenizer;
-import com.zhoubyte.utils.SparseEncoder;
 import io.micrometer.common.util.StringUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.RecordId;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -44,8 +33,6 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 import java.util.stream.Stream;
 
 @Service
@@ -83,7 +70,7 @@ public class ImportServiceImpl implements ImportService {
         }
         MapRecord<String, String, String> message = MapRecord.create(
                 RedisConstant.IMPORT_STREAM_KEY,
-                Map.of("uploadedFileList", uploadedFileJson, "clientIp", ip));
+                Map.of("uploadedFileList", uploadedFileJson, "clientIp", ip, "taskId", taskEntity.getTaskId()));
         RecordId recordId = redisTemplate.opsForStream().add(message);
         return new ImportTaskResponse(taskEntity.getTaskId(), recordId.getValue());
     }

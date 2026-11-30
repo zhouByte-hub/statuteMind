@@ -5,7 +5,7 @@ import co.elastic.clients.elasticsearch.core.BulkRequest;
 import co.elastic.clients.elasticsearch.core.BulkResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import com.zhoubyte.core.common.EsIndexConstant;
-import com.zhoubyte.core.model.entity.ChunkEntity;
+import com.zhoubyte.core.model.entity.es.ChunkIndex;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -23,7 +23,7 @@ public class ChunkEsDao {
 
     private final ElasticsearchClient elasticsearchClient;
 
-    public void saveAll(List<ChunkEntity> entities) {
+    public void saveAll(List<ChunkIndex> entities) {
         if (entities == null || entities.isEmpty()) {
             return;
         }

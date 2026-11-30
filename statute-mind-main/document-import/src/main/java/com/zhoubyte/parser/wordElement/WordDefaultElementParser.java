@@ -23,8 +23,8 @@ public class WordDefaultElementParser implements WordElementParser{
     }
 
     @Override
-    public List<Block> parseWordElement(IBodyElement element, DocumentParseContext context) {
+    public List<Block> parseWordElement(IBodyElement element, DocumentParseContext context, String filename) {
         String text = ((XWPFParagraph) element).getText();
-        return Collections.singletonList(Block.text(text, null));
+        return Collections.singletonList(Block.text(text, null, filename));
     }
 }

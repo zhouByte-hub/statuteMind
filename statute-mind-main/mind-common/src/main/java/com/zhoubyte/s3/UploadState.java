@@ -11,5 +11,6 @@ public class UploadState {
 
     private String key;
     private String absolutePath;
+    private String filename;
 
 }

@@ -38,24 +38,24 @@ public class WordParagraphElementParser implements WordElementParser {
     }
 
     @Override
-    public List<Block> parseWordElement(IBodyElement element, DocumentParseContext context) {
+    public List<Block> parseWordElement(IBodyElement element, DocumentParseContext context, String filename) {
         XWPFParagraph paragraph = (XWPFParagraph) element;
         List<Block> blocks = new ArrayList<>();
         if (StringUtils.isNotEmpty(paragraph.getText())) {
             Integer headerLevel = this.calcHeaderLevel(paragraph);
             blocks.add(headerLevel == null
-                    ? Block.text(paragraph.getText(), null)
-                    : Block.title(paragraph.getText(), headerLevel, null));
+                    ? Block.text(paragraph.getText(), null, filename)
+                    : Block.title(paragraph.getText(), headerLevel, null, filename));
         }
         // 图片属于段落内的 XWPFRun，单独解析为图片块
         paragraph.getRuns().stream()
                 .map(XWPFRun::getEmbeddedPictures)
                 .flatMap(List::stream)
-                .forEach(picture -> this.parsePicture(picture).ifPresent(blocks::add));
+                .forEach(picture -> this.parsePicture(picture, filename).ifPresent(blocks::add));
         return blocks;
     }
 
-    private Optional<Block> parsePicture(XWPFPicture picture) {
+    private Optional<Block> parsePicture(XWPFPicture picture, String filename) {
         try {
             XWPFPictureData data = picture.getPictureData();
             if (data == null) {
@@ -65,7 +65,7 @@ public class WordParagraphElementParser implements WordElementParser {
             ObjectNode json = OBJECT_MAPPER.createObjectNode();
             json.put("url", state.getAbsolutePath());
             json.put("description", this.resolveDescription(picture, data));
-            return Optional.of(Block.image(OBJECT_MAPPER.writeValueAsString(json), null));
+            return Optional.of(Block.image(OBJECT_MAPPER.writeValueAsString(json), null, filename));
         } catch (Exception e) {
             log.warn("段落内嵌图片解析失败", e);
             return Optional.empty();
