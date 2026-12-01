@@ -1,11 +1,20 @@
 package com.zhoubyte.core.config.redis;
 
+import com.zhoubyte.core.common.RedisConstant;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.stream.Consumer;
+import org.springframework.data.redis.connection.stream.MapRecord;
+import org.springframework.data.redis.connection.stream.ReadOffset;
+import org.springframework.data.redis.connection.stream.StreamOffset;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
+import org.springframework.data.redis.stream.StreamMessageListenerContainer;
+
+import java.time.Duration;
+import java.util.Map;
 
 @Configuration
 public class RedisConfig {
@@ -29,5 +38,61 @@ public class RedisConfig {
         return template;
     }
 
+    @Bean("importTaskMessageListenerContainer")
+    public StreamMessageListenerContainer<String, MapRecord<String, String, String>> importTaskMessageListenerContainer(
+            RedisTemplate<String, Object> redisTemplate,
+            RedisConnectionFactory factory, ImportTaskStreamConsumer importTaskStreamConsumer) {
+
+        StreamMessageListenerContainer<String, MapRecord<String, String, String>> container = this.initContainer(factory);
+        // 初始化队列
+        if(!redisTemplate.hasKey(RedisConstant.IMPORT_STREAM_KEY)) {
+            redisTemplate.opsForStream().add(RedisConstant.IMPORT_STREAM_KEY, Map.of(RedisConstant.STREAM_INIT_KEY, RedisConstant.STREAM_INIT_BODY));
+        }
+        // 初始化消费者组
+        if(redisTemplate.opsForStream().groups(RedisConstant.IMPORT_STREAM_KEY).isEmpty()) {
+            redisTemplate.opsForStream().createGroup(RedisConstant.IMPORT_STREAM_KEY, RedisConstant.IMPORT_STREAM_CONSUMER_GROUP_NAME);
+        }
+        container.receive(
+                Consumer.from(RedisConstant.IMPORT_STREAM_CONSUMER_GROUP_NAME, RedisConstant.IMPORT_STREAM_CONSUMER_NAMER),
+                StreamOffset.create(RedisConstant.IMPORT_STREAM_KEY, ReadOffset.lastConsumed()),
+                importTaskStreamConsumer
+        );
+        container.start();
+        return container;
+    }
+
+    @Bean("syncTaskMessageListenerContainer")
+    public StreamMessageListenerContainer<String, MapRecord<String, String, String>> syncTaskMessageListenerContainer(
+            RedisTemplate<String, Object> redisTemplate,
+            RedisConnectionFactory factory, ChunkSyncTaskStreamConsumer chunkSyncTaskStreamConsumer) {
+
+        StreamMessageListenerContainer<String, MapRecord<String, String, String>> container = this.initContainer(factory);
+        // 初始化队列
+        if(!redisTemplate.hasKey(RedisConstant.SYNC_STREAM_KEY)) {
+            redisTemplate.opsForStream().add(RedisConstant.SYNC_STREAM_KEY, Map.of(RedisConstant.STREAM_INIT_KEY, RedisConstant.STREAM_INIT_BODY));
+        }
+        // 初始化消费者组
+        if(redisTemplate.opsForStream().groups(RedisConstant.SYNC_STREAM_KEY).isEmpty()) {
+            redisTemplate.opsForStream().createGroup(RedisConstant.SYNC_STREAM_KEY, RedisConstant.SYNC_STREAM_CONSUMER_GROUP_NAME);
+        }
+        container.receive(
+                Consumer.from(RedisConstant.SYNC_STREAM_CONSUMER_GROUP_NAME, RedisConstant.SYNC_STREAM_CONSUMER_NAME),
+                StreamOffset.create(RedisConstant.SYNC_STREAM_KEY, ReadOffset.lastConsumed()),
+                chunkSyncTaskStreamConsumer
+        );
+        container.start();
+        return container;
+    }
+
+
+    private StreamMessageListenerContainer<String, MapRecord<String, String, String>>  initContainer(RedisConnectionFactory factory) {
+        StreamMessageListenerContainer.StreamMessageListenerContainerOptions<String, MapRecord<String, String, String>> containerOptions
+                = StreamMessageListenerContainer.StreamMessageListenerContainerOptions.builder()
+                .pollTimeout(Duration.ofSeconds(5))
+                .batchSize(1)
+                .serializer(new StringRedisSerializer())
+                .build();
+       return StreamMessageListenerContainer.create(factory, containerOptions);
+    }
 
 }

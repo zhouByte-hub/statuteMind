@@ -18,8 +18,6 @@ public interface ImportService {
 
     ImportTaskResponse createImportTask(List<UploadState> fileList, String ip);
 
-//    List<ImportTaskResponse> parseStart(List<UploadState> fileList, String ip);
-
     /**
      *  创建分片上传任务
      */

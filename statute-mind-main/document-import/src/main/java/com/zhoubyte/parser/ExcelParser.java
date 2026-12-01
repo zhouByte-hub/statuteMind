@@ -41,7 +41,7 @@ public class ExcelParser implements DocumentParser{
                 if(StringUtils.isEmpty(markdown)){
                     continue;
                 }
-                blocks.add(Block.table(markdown, sheetIndex));
+                blocks.add(Block.table(markdown, sheetIndex, filename));
             }
         } catch (Exception e) {
             throw new RuntimeException(e);

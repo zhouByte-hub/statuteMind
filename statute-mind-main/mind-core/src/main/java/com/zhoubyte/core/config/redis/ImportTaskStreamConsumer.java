@@ -4,7 +4,6 @@ import com.zhoubyte.chunk.ChunkResult;
 import com.zhoubyte.core.model.dto.ImportTaskStatus;
 import com.zhoubyte.core.model.entity.db.ChunkEntity;
 import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
-import com.zhoubyte.core.repository.db.ChunkMapper;
 import com.zhoubyte.core.service.ChunkService;
 import io.micrometer.common.util.StringUtils;
 import tools.jackson.core.type.TypeReference;
@@ -14,7 +13,6 @@ import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.context.ScorpioContext;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
 import com.zhoubyte.core.common.RedisConstant;
-import com.zhoubyte.core.model.entity.es.ChunkIndex;
 import com.zhoubyte.core.repository.db.ImportTaskMapper;
 import com.zhoubyte.parser.ParserRouter;
 import com.zhoubyte.s3.FileStorageService;
@@ -42,7 +40,7 @@ import java.util.concurrent.Executor;
 @Component
 @Slf4j
 @RequiredArgsConstructor
-public class ImportTaskStreamConsumer implements StreamListener<String, MapRecord<String, String, Object>> {
+public class ImportTaskStreamConsumer implements StreamListener<String, MapRecord<String, String, String>> {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final ImportProperties importProperties;
@@ -61,23 +59,23 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     private Integer cjkSize;
 
     @Override
-    public void onMessage(MapRecord<String, String, Object> message) {
+    public void onMessage(MapRecord<String, String, String> message) {
         StreamOperations<String, Object, Object> streamOperations = redisTemplate.opsForStream();
-        Map<String, Object> messageBody = message.getValue();
-        String ip = messageBody.get("clientIp").toString();
+        Map<String, String> messageBody = message.getValue();
+        String ip = messageBody.get(RedisConstant.IMPORT_TASK_MESSAGE_BODY_CLIENT_IP);
         if(StringUtils.isEmpty(ip)) {
             throw new RuntimeException("导入任务的ClientIP为空");
         }
-        List<UploadState> fileList = objectMapper.readValue(messageBody.get("uploadedFileList").toString(), new TypeReference<List<UploadState>>() {});
+        Object uploadedFileList = messageBody.get(RedisConstant.IMPORT_TASK_MESSAGE_BODY_FILE_LIST);
+        List<UploadState> fileList = objectMapper.readValue(uploadedFileList.toString(), new TypeReference<>() {});
         if(fileList == null || fileList.isEmpty()) {
             log.info("已导入文件列表为空");
             return;
         }
-        if(!messageBody.containsKey("taskId")) {
+        if(!messageBody.containsKey(RedisConstant.IMPORT_TASK_MESSAGE_BODY_TASK_ID)) {
             throw new RuntimeException("非法导入任务");
         }
-        String taskId = messageBody.get("taskId").toString();
-        this.updateImportTaskStatus(taskId, ImportTaskStatus.INVOKE);
+        String taskId = messageBody.get(RedisConstant.IMPORT_TASK_MESSAGE_BODY_TASK_ID);
         // 判断当前用户是否存在导入任务
         String importLock = RedisConstant.PARSE_LOCK + ip;
         if(redisTemplate.hasKey(importLock)) {
@@ -86,9 +84,16 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         if(fileList.size() > importProperties.getImportFileSize()) {
             throw new IllegalArgumentException("单次导入最多支持"+importProperties.getImportFileSize()+"个文件");
         }
+        ImportTaskEntity taskEntity = importTaskMapper.selectById(taskId);
+        if(taskEntity == null) {
+            throw new RuntimeException("当前导入任务未创建");
+        }
+        this.updateImportTaskStatus(taskEntity, ImportTaskStatus.INVOKE);
+        // 加锁
         redisTemplate.opsForValue().set(importLock, "1", Duration.ofMinutes(importProperties.getTaskLockTime()));
         List<CompletableFuture<Void>> futureList = new ArrayList<>();
         DocumentParseContext documentParseContext = scorpioContext.getDocumentParseContext();
+        Map<String, Object> failed = new HashMap<>();
         for (UploadState uploadState : fileList) {
             // 解析分块
             CompletableFuture<Void> futureItem = CompletableFuture.runAsync(() -> {
@@ -119,11 +124,17 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                             return chunkEntity;
                         }).toList();
                         chunkService.saveOrUpdateBatch(chunkEntityList);
-                        // todo 提交同步消息
+                        // 提交同步消息
+                        List<String> chunkIdList = chunkEntityList.stream().map(ChunkEntity::getId).toList();
+                        Map<String, String> body = Map.of(
+                                RedisConstant.SYNC_TASK_MESSAGE_BODY_CHUNK_IDS,
+                                objectMapper.writeValueAsString(chunkIdList));
+                        streamOperations.add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
                     }else {
                         log.error("解析失败，解析对象为空");
                     }
                 } catch (IOException e) {
+                    failed.put(uploadState.getFilename(), e.getMessage());
                     log.error("{}分块失败，{}", uploadState.getKey(), e.getMessage());
                 }
             }, fileImportExecutor);
@@ -133,18 +144,18 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         CompletableFuture.allOf(futureList.toArray(new CompletableFuture[0])).join();
         // 释放一系列资源
         redisTemplate.delete(importLock);
-        streamOperations.acknowledge(RedisConstant.IMPORT_STREAM_GROUP_NAME, message);
-        this.updateImportTaskStatus(taskId, ImportTaskStatus.END);
+        streamOperations.acknowledge(RedisConstant.IMPORT_STREAM_CONSUMER_GROUP_NAME, message);
+        taskEntity.setMsg(objectMapper.writeValueAsString(failed));
+        taskEntity.setFailedCount(failed.size());
+        this.updateImportTaskStatus(taskEntity, ImportTaskStatus.END);
     }
 
 
-    private void updateImportTaskStatus(String taskId, ImportTaskStatus taskStatus) {
-        ImportTaskEntity taskEntity = importTaskMapper.selectById(taskId);
-        if(taskEntity == null) {
-            throw new RuntimeException("当前导入任务未创建");
+    private void updateImportTaskStatus(ImportTaskEntity taskEntity, ImportTaskStatus taskStatus) {
+        if(taskStatus == taskEntity.getTaskStatus()) {
+            return;
         }
-        if((taskStatus == ImportTaskStatus.INVOKE && taskEntity.getTaskStatus() == ImportTaskStatus.UN_INVOKE)) {
-
-        }
+        taskEntity.updateTaskStatus(taskStatus);
+        importTaskMapper.updateById(taskEntity);
     }
 }

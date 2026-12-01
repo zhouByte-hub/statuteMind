@@ -68,9 +68,12 @@ public class ImportServiceImpl implements ImportService {
         if(saveResult <= 0) {
             throw new RuntimeException("导入任务创建失败");
         }
-        MapRecord<String, String, String> message = MapRecord.create(
-                RedisConstant.IMPORT_STREAM_KEY,
-                Map.of("uploadedFileList", uploadedFileJson, "clientIp", ip, "taskId", taskEntity.getTaskId()));
+        Map<String, String> messageBody = new HashMap<>() {{
+            put(RedisConstant.IMPORT_TASK_MESSAGE_BODY_FILE_LIST, uploadedFileJson);
+            put(RedisConstant.IMPORT_TASK_MESSAGE_BODY_CLIENT_IP, ip);
+            put(RedisConstant.IMPORT_TASK_MESSAGE_BODY_TASK_ID, taskEntity.getTaskId());
+        }};
+        MapRecord<String, String, String> message = MapRecord.create(RedisConstant.IMPORT_STREAM_KEY, messageBody);
         RecordId recordId = redisTemplate.opsForStream().add(message);
         return new ImportTaskResponse(taskEntity.getTaskId(), recordId.getValue());
     }
