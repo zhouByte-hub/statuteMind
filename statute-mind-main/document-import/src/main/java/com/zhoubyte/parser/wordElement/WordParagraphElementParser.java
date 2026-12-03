@@ -22,11 +22,12 @@ import java.util.Optional;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-@Component("wordParagraphElementParser")
+@Component(WordParagraphElementParser.WORD_PARAGRAPH_ELEMENT_PARSER)
 @Slf4j
 @RequiredArgsConstructor
 public class WordParagraphElementParser implements WordElementParser {
 
+    public static final String WORD_PARAGRAPH_ELEMENT_PARSER = "wordParagraphElementParser";
     private static final Pattern HEADING_LEVEL = Pattern.compile("(?i)heading\\s*(\\d)");
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 

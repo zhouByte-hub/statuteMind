@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.Accessors;
 
+import java.util.List;
 import java.util.Map;
 
 
@@ -36,6 +37,6 @@ public class ChunkIndex {
 
     private String sectionPath;                 // 分片路径
 
-    private Integer page;                       // 分片所在页
+    private List<String> bindPicture;           // 相应的图片信息
 
 }

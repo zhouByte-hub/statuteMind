@@ -27,7 +27,7 @@ public class Block {
         return new Block(BlockType.TABLE, markdown, 0, page, filename);
     }
 
-    public static Block image(String description, Integer page, String filename) {
-        return new Block(BlockType.IMAGE, description, 0, page, filename);
+    public static Block image(String text, Integer page, String filename) {
+        return new Block(BlockType.IMAGE, text, 0, page, filename);
     }
 }

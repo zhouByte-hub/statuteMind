@@ -55,10 +55,8 @@ public class ChunkSyncTaskStreamConsumer implements StreamListener<String, MapRe
             return;
         }
         if(chunkEntities.size() < chunkIds.size()) {
-            log.warn("部分分片在DB中不存在，期望{}条，实际{}条，chunkIds={}",
-                    chunkIds.size(), chunkEntities.size(), chunkIds);
+            log.warn("部分分片在数据库中不存在，期望{}条，实际{}条，chunkIds={}", chunkIds.size(), chunkEntities.size(), chunkIds);
         }
-        // DB实体 -> ES索引文档
         List<ChunkIndex> chunkIndexList = chunkEntities.stream()
                 .map(this::toChunkIndex)
                 .toList();
@@ -79,12 +77,11 @@ public class ChunkSyncTaskStreamConsumer implements StreamListener<String, MapRe
                 .embedding(entity.getEmbedding())
                 .blockType(entity.getBlockType())
                 .sectionPath(entity.getSectionPath())
-                .page(entity.getPage())
+                .bindPicture(entity.getBindPicture())
                 .build();
     }
 
     private void acknowledge(MapRecord<String, String, String> message) {
-        redisTemplate.opsForStream().acknowledge(
-                RedisConstant.SYNC_STREAM_CONSUMER_GROUP_NAME, message);
+        redisTemplate.opsForStream().acknowledge(RedisConstant.SYNC_STREAM_CONSUMER_GROUP_NAME, message);
     }
 }

@@ -3,11 +3,9 @@ package com.zhoubyte.parser;
 import com.zhoubyte.block.Block;
 import com.zhoubyte.block.BlockType;
 import com.zhoubyte.block.ParsedDocument;
-import com.zhoubyte.context.ScorpioContext;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
-import com.zhoubyte.context.parseContext.DocumentParseStep;
-import com.zhoubyte.parser.wordElement.WordDefaultElementParser;
 import com.zhoubyte.parser.wordElement.WordElementParser;
+import com.zhoubyte.parser.wordElement.WordParagraphElementParser;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.xwpf.usermodel.IBodyElement;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
@@ -44,7 +42,7 @@ public class WordParser implements DocumentParser{
                 WordElementParser wordElementParser = wordElementParsers.stream()
                         .filter(item -> item.support(bodyElement))
                         .findFirst()
-                        .orElse(applicationContext.getBean(WordDefaultElementParser.DEFAULT_ELEMENT_PARSER, WordElementParser.class));
+                        .orElse(applicationContext.getBean(WordParagraphElementParser.WORD_PARAGRAPH_ELEMENT_PARSER, WordElementParser.class));
                 List<Block> blocks = wordElementParser.parseWordElement(bodyElement, context, filename);
                 if(blocks == null || blocks.isEmpty()) {
                     String elementParserName = wordElementParser.getClass().getSimpleName();

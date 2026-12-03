@@ -12,9 +12,11 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedList;
 import java.util.List;
 
-@Component("wordTableElementParser")
+@Component(WordTableElementParser.WORD_TABLE_ELEMENT_PARSER)
 @Slf4j
 public class WordTableElementParser implements WordElementParser{
+
+    public static final String WORD_TABLE_ELEMENT_PARSER = "wordTableElementParser";
 
     @Override
     public boolean support(IBodyElement element) {

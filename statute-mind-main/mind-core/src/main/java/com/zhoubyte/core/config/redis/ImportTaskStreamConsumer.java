@@ -116,8 +116,8 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                                     .sparse(sparseEncoder.encodeIndex(preTokenizer))
                                     .sectionPath(chunkResult.getSectionPath())
                                     .blockType(chunkResult.getBlockType())
-                                    .page(chunkResult.getPage())
                                     .taskId(taskId)
+                                    .bindPicture(chunkResult.getBindPictures())
                                     .build();
                             float[] chunkEmbed = embeddingModel.embed(chunkResult.getContent());
                             chunkEntity.setEmbedding(chunkEmbed);

@@ -25,15 +25,15 @@ public class SimpleTokenizer {
         for(int i = 0; i < text.length(); i++) {
             char c = textLowerCase.charAt(i);
             if(isCJK(c)) {
-                flushWordBuffer(wordRun, tokens);
+                FlushPackedUtils.flushBuffer(wordRun, tokens);
                 cjkRun.append(c);
             }else {
-                flushCjkBuffer(cjkRun, tokens, cjkSize);
+                FlushPackedUtils.flushBuffer(cjkRun, tokens, cjkSize);
                 wordRun.append(c);
             }
         }
-        flushCjkBuffer(cjkRun, tokens, cjkSize);
-        flushWordBuffer(wordRun, tokens);
+        FlushPackedUtils.flushBuffer(cjkRun, tokens, cjkSize);
+        FlushPackedUtils.flushBuffer(wordRun, tokens);
         return tokens;
     }
 
@@ -44,28 +44,5 @@ public class SimpleTokenizer {
                 || block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_A
                 || block == Character.UnicodeBlock.CJK_UNIFIED_IDEOGRAPHS_EXTENSION_B
                 || block == Character.UnicodeBlock.CJK_COMPATIBILITY_IDEOGRAPHS;
-    }
-
-    private static void flushCjkBuffer(StringBuilder cjkBuffer, List<String> tokens, Integer cjkSize) {
-        if(cjkBuffer.isEmpty()) {
-            return;
-        }
-        int length = cjkBuffer.length();
-        if(length > cjkSize) {
-            for(int i = 0; (i + cjkSize) <= length; i++) {
-                tokens.add(cjkBuffer.substring(i, Math.min(i + cjkSize, length)));
-            }
-        }else {
-            tokens.add(cjkBuffer.toString());
-        }
-        cjkBuffer.setLength(0);
-    }
-
-    private static void flushWordBuffer(StringBuilder wordBuffer, List<String> tokens) {
-        if(wordBuffer.isEmpty()) {
-            return;
-        }
-        tokens.add(wordBuffer.toString());
-        wordBuffer.setLength(0);
     }
 }

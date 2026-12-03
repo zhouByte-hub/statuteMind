@@ -21,4 +21,6 @@ scorpio:
     overlap: 50
     max-table-chars: 6000
     semantic: false
+    min-sentence-count: 3
+    batch-embedding-count: 16
     cjk-size: 3

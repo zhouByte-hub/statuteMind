@@ -28,8 +28,29 @@ public class ChunkProperties {
     private Boolean semantic = false;
 
     /**
+     * 开启语义化分块后最少的句子数
+     */
+    private Integer minSentenceCount = 3;
+
+    /**
+     *  批量向量化的数量
+     */
+    private Integer batchEmbeddingCount = 16;
+
+    /**
      * 中、日、韩文字的拆分长度
      */
     private Integer cjkSize = 2;
+
+    /**
+     * 语义切分阈值系数
+     */
+    private Double semanticDropFactor = 1.0;
+
+    /**
+     * 语义切分相似度绝对下限，防止阈值过低导致过碎
+     */
+    private Double semanticMinSimilarity = 0.3;
+
 
 }

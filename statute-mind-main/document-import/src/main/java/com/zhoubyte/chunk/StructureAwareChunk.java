@@ -9,10 +9,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.LinkedList;
-import java.util.List;
+import java.util.*;
 
 @Service
 @Slf4j
@@ -33,6 +30,7 @@ public class StructureAwareChunk {
         List<ChunkResult> result = new LinkedList<>();
         Deque<int[]> titleStack = new ArrayDeque<>(); // [level, index]
         List<String> titles = new LinkedList<>();
+        List<String> pendingPictures = new ArrayList<>(); // 尚未绑定到分片的图片（如出现在文档开头）
         for (Block block : document.getBlocks()) {
             // 如果是标题
             if(BlockType.TITLE == block.getType()) {
@@ -44,19 +42,53 @@ public class StructureAwareChunk {
                 titleStack.push(new int[] {block.getLevel(), titles.size() - 1});
                 continue;
             }
+            // 如果是图片则绑定到上一个元素上；没有可绑定的分片时先暂存，挂到后续第一个分片
+            if(BlockType.IMAGE == block.getType()) {
+                if(!result.isEmpty()) {
+                    this.bindPicture(result.getLast(), block.getText());
+                }else {
+                    pendingPictures.add(block.getText());
+                }
+                continue;
+            }
             String sectionPath = sectionPath(titleStack, titles);
             for (ChunkExecute chunkExecute : chunkExecutes) {
                 if(!chunkExecute.support(block.getType().name())){
                     continue;
                 }
-                List<ChunkResult> chunkResult = chunkExecute.blockToChunk(block, sectionPath, chunkProperties);
-                if(chunkResult.isEmpty()) {
+                List<ChunkResult> chunkResults = chunkExecute.blockToChunk(block, sectionPath, chunkProperties);
+                if(chunkResults.isEmpty()) {
                     continue;
                 }
-                result.addAll(chunkResult);
+                if(!pendingPictures.isEmpty()) {
+                    chunkResults.getFirst().setBindPictures(new ArrayList<>(pendingPictures));
+                    pendingPictures.clear();
+                }
+                result.addAll(chunkResults);
             }
         }
+        // 收尾：仍有未绑定的图片则挂到最后一个分片
+        if(!pendingPictures.isEmpty() && !result.isEmpty()) {
+            List<String> lastPictures = result.getLast().getBindPictures();
+            if(lastPictures != null) {
+                pendingPictures.addAll(lastPictures);
+            }
+            result.getLast().setBindPictures(pendingPictures);
+            pendingPictures.clear();
+        }
+        if(!pendingPictures.isEmpty()) {
+            log.warn("文档中存在{}张图片未能绑定到任何分片，已丢弃：{}", pendingPictures.size(), pendingPictures);
+        }
         return result;
+    }
+
+    private void bindPicture(ChunkResult target, String picture) {
+        List<String> bindPictures = target.getBindPictures();
+        if(bindPictures == null) {
+            bindPictures = new ArrayList<>();
+            target.setBindPictures(bindPictures);
+        }
+        bindPictures.add(picture);
     }
 
     private String sectionPath(Deque<int[]> titleStack, List<String> titles) {
