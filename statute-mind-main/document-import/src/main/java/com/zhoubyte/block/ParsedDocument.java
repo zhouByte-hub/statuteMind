@@ -12,5 +12,6 @@ import java.util.List;
 public class ParsedDocument {
 
     private String title;
+    private String filename;
     private List<Block> blocks;
 }

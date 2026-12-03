@@ -19,9 +19,6 @@ public class DocumentParseStep {
     private StepExecuteResultEnum result;                       // 执行结果
     private String errorMsg;                                    // 当前步骤的错误信息
 
-    private DocumentParseStep(){
-
-    }
 
     public DocumentParseStep(String stepName) {
         this.stepId = UUID.randomUUID().toString();
@@ -33,5 +30,25 @@ public class DocumentParseStep {
         this.result = StepExecuteResultEnum.UNEXECUTE;
     }
 
+
+    public void start() {
+        this.result = StepExecuteResultEnum.EXECUTE;
+    }
+
+    public void complete() {
+        this.completeTime = LocalDateTime.now();
+        this.executeProgress = 100.0f;
+        this.result = StepExecuteResultEnum.SUCCESS;
+    }
+
+    public void fail(String errorMsg) {
+        this.completeTime = LocalDateTime.now();
+        this.result = StepExecuteResultEnum.FAILED;
+        this.errorMsg = errorMsg;
+    }
+
+    public void progress(long current, long total) {
+        this.executeProgress = total <= 0 ? 100.0f : (float) current / total * 100;
+    }
 
 }

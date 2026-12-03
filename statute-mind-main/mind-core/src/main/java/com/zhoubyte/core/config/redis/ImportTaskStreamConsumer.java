@@ -92,6 +92,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         // 加锁
         redisTemplate.opsForValue().set(importLock, "1", Duration.ofMinutes(importProperties.getTaskLockTime()));
         List<CompletableFuture<Void>> futureList = new ArrayList<>();
+        // 获取文档解析上下文
         DocumentParseContext documentParseContext = scorpioContext.getDocumentParseContext();
         Map<String, Object> failed = new HashMap<>();
         for (UploadState uploadState : fileList) {
@@ -100,14 +101,21 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                 try {
                     UploadFileMetadata fileMetadata = fileStorageService.getUploadFileMetadata(uploadState.getKey());
                     byte[] fileData = fileStorageService.getFileContent(uploadState.getKey());
-                    ParsedDocument parse = parserRouter.parse(fileData, fileMetadata.getFilename(), documentParseContext);
-                    if(parse != null) {
-                        // 分片向量化 -> 入库
-                        List<ChunkResult> chunk = structureAwareChunk.chunk(parse);
-                        List<ChunkEntity> chunkEntityList = chunk.stream().map(chunkResult -> {
-                            // 预处理
+                    // 上下文中的文件名以 initParseStep 注册的为准，后续步骤必须使用同一名称
+                    String contextFilename = fileMetadata.getFilename();
+                    ParsedDocument parse = parserRouter.parse(fileData, contextFilename, documentParseContext);
+                    if(parse == null) {
+                        log.error("解析失败，解析对象为空");
+                        return;
+                    }
+                    List<ChunkResult> chunk = structureAwareChunk.chunk(parse, documentParseContext);
+                    // 分片预处理
+                    List<ChunkEntity> chunkEntityList = documentParseContext.executeStep(contextFilename, "chunk预处理", preStep -> {
+                        List<ChunkEntity> entities = new ArrayList<>(chunk.size());
+                        long current = 1;
+                        for (ChunkResult chunkResult : chunk) {
                             String preTokenizer = SimpleTokenizer.preHandleTokenizer(chunkResult.getContent(), cjkSize);
-                            ChunkEntity chunkEntity = ChunkEntity.builder()
+                            entities.add(ChunkEntity.builder()
                                     .title(chunkResult.getTitle())
                                     .sourceFile(uploadState.getFilename())
                                     .targetFile(uploadState.getAbsolutePath())
@@ -118,21 +126,31 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                                     .blockType(chunkResult.getBlockType())
                                     .taskId(taskId)
                                     .bindPicture(chunkResult.getBindPictures())
-                                    .build();
-                            float[] chunkEmbed = embeddingModel.embed(chunkResult.getContent());
-                            chunkEntity.setEmbedding(chunkEmbed);
-                            return chunkEntity;
-                        }).toList();
+                                    .build());
+                            preStep.progress(current++, chunk.size());
+                        }
+                        return entities;
+                    });
+                    // 分片向量化
+                    documentParseContext.executeStep(contextFilename, "数据Embedding", embedStep -> {
+                        long current = 1;
+                        for (ChunkEntity chunkEntity : chunkEntityList) {
+                            chunkEntity.setEmbedding(embeddingModel.embed(chunkEntity.getContent()));
+                            embedStep.progress(current++, chunkEntityList.size());
+                        }
+                        return null;
+                    });
+                    // 数据持久化
+                    documentParseContext.executeStep(contextFilename, "数据持久化", persistStep -> {
                         chunkService.saveOrUpdateBatch(chunkEntityList);
-                        // 提交同步消息
-                        List<String> chunkIdList = chunkEntityList.stream().map(ChunkEntity::getId).toList();
-                        Map<String, String> body = Map.of(
-                                RedisConstant.SYNC_TASK_MESSAGE_BODY_CHUNK_IDS,
-                                objectMapper.writeValueAsString(chunkIdList));
-                        streamOperations.add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
-                    }else {
-                        log.error("解析失败，解析对象为空");
-                    }
+                        return null;
+                    });
+                    // 提交同步消息
+                    List<String> chunkIdList = chunkEntityList.stream().map(ChunkEntity::getId).toList();
+                    Map<String, String> body = Map.of(
+                            RedisConstant.SYNC_TASK_MESSAGE_BODY_CHUNK_IDS,
+                            objectMapper.writeValueAsString(chunkIdList));
+                    streamOperations.add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
                 } catch (IOException e) {
                     failed.put(uploadState.getFilename(), e.getMessage());
                     log.error("{}分块失败，{}", uploadState.getKey(), e.getMessage());

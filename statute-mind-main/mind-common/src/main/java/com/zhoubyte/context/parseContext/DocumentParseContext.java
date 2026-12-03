@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * 提供对文档解析上下文的操作
@@ -56,7 +57,7 @@ public class DocumentParseContext {
             throw new IllegalArgumentException("StepName不能为空");
         }
         Map<String, List<DocumentParseStep>> documentParseRecord = parseStepContext.get();
-        if(documentParseRecord == null || documentParseRecord.containsKey(documentName)) {
+        if(documentParseRecord == null || !documentParseRecord.containsKey(documentName)) {
             throw new IllegalArgumentException(documentName + "文件的上下文未初始化");
         }
         DocumentParseStep parentStepNode = this.findParentStepNode(documentParseRecord.get(documentName), parentStepId);
@@ -68,6 +69,7 @@ public class DocumentParseContext {
             subStep = new LinkedList<>();
         }
         DocumentParseStep subParseStep = new DocumentParseStep(stepName);
+        subParseStep.setOrder(parentStepNode.getOrder() + 1);
         subStep.add(subParseStep);
         return subParseStep;
     }
@@ -80,7 +82,10 @@ public class DocumentParseContext {
             if(documentParseStep.getStepId().equals(parentId)) {
                 return documentParseStep;
             }
-            return findParentStepNode(documentParseStep.getSubStep(), parentId);
+            DocumentParseStep found = findParentStepNode(documentParseStep.getSubStep(), parentId);
+            if(found != null) {
+                return found;
+            }
         }
         return null;
     }
@@ -95,7 +100,7 @@ public class DocumentParseContext {
             throw new RuntimeException("StepName不能为空");
         }
         Map<String, List<DocumentParseStep>> documentParseRecord = parseStepContext.get();
-        if(documentParseRecord == null || documentParseRecord.containsKey(documentName)) {
+        if(documentParseRecord == null || !documentParseRecord.containsKey(documentName)) {
             throw new IllegalArgumentException(documentName + "文件的上下文未初始化");
         }
         DocumentParseStep documentParseStep = new DocumentParseStep(stepName);
@@ -104,6 +109,7 @@ public class DocumentParseContext {
             // 寻找最末尾的步骤节点
             DocumentParseStep lastNode = this.findLastNode(documentParseRecord.get(documentName));
             subStep = lastNode == null ? new LinkedList<>() : lastNode.getSubStep();
+            documentParseStep.setOrder(lastNode == null ? 0 : lastNode.getOrder() + 1);
         }else {
             subStep = documentParseRecord.get(documentName);
             if(subStep == null) {
@@ -114,6 +120,23 @@ public class DocumentParseContext {
         documentParseRecord.put(documentName, subStep);
         parseStepContext.set(documentParseRecord);
         return documentParseStep;
+    }
+
+    /**
+     *  执行步骤模板方法：统一处理步骤的创建、开始、成功与失败标记，业务逻辑只需关注执行本身
+     *  步骤默认挂载到当前末尾步骤下（recursion = true）
+     */
+    public <T> T executeStep(String documentName, String stepName, Function<DocumentParseStep, T> action) {
+        DocumentParseStep parseStep = this.addStep(documentName, stepName, true);
+        parseStep.start();
+        try {
+            T result = action.apply(parseStep);
+            parseStep.complete();
+            return result;
+        } catch (Exception e) {
+            parseStep.fail(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            throw e;
+        }
     }
 
     private DocumentParseStep findLastNode(List<DocumentParseStep> documentParseSteps) {

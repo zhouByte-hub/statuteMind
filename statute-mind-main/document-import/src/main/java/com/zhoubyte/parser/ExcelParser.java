@@ -2,7 +2,6 @@ package com.zhoubyte.parser;
 
 import com.zhoubyte.block.Block;
 import com.zhoubyte.block.ParsedDocument;
-import com.zhoubyte.context.ScorpioContext;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
 import com.zhoubyte.utils.MarkdownUtils;
 import io.micrometer.common.util.StringUtils;
@@ -33,20 +32,22 @@ public class ExcelParser implements DocumentParser{
 
     @Override
     public ParsedDocument parse(byte[] documentData, String filename, DocumentParseContext context) {
-        List<Block> blocks = new LinkedList<>();
-        try(XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(documentData))) {
-            for(int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
-                XSSFSheet sheet = workbook.getSheetAt(sheetIndex);
-                String markdown = this.sheetToMarkdown(sheet, this.collectMergeValues(sheet));
-                if(StringUtils.isEmpty(markdown)){
-                    continue;
+        return context.executeStep(filename, "Excel解析器解析文档", parseStep -> {
+            List<Block> blocks = new LinkedList<>();
+            try(XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(documentData))) {
+                for(int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
+                    XSSFSheet sheet = workbook.getSheetAt(sheetIndex);
+                    String markdown = this.sheetToMarkdown(sheet, this.collectMergeValues(sheet));
+                    if(StringUtils.isEmpty(markdown)){
+                        continue;
+                    }
+                    blocks.add(Block.table(markdown, sheetIndex, filename));
                 }
-                blocks.add(Block.table(markdown, sheetIndex, filename));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
             }
-        } catch (Exception e) {
-            throw new RuntimeException(e);
-        }
-        return new ParsedDocument(filename, blocks);
+            return new ParsedDocument(filename, filename, blocks);
+        });
     }
 
     private String sheetToMarkdown(XSSFSheet sheet, Map<String, String> mergedArea) {
