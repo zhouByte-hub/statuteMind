@@ -24,3 +24,6 @@ scorpio:
     min-sentence-count: 3
     batch-embedding-count: 16
     cjk-size: 3
+  docling:
+    url: http://127.0.0.1:5001
+    connect-timeout: 120

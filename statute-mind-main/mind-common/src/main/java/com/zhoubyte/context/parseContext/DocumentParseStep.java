@@ -2,6 +2,7 @@ package com.zhoubyte.context.parseContext;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,7 +26,7 @@ public class DocumentParseStep {
         this.stepName = stepName;
         this.createTime = LocalDateTime.now();
         this.order = 0;
-        this.subStep = List.of();
+        this.subStep = new LinkedList<>();
         this.executeProgress = 0.0f;
         this.result = StepExecuteResultEnum.UNEXECUTE;
     }

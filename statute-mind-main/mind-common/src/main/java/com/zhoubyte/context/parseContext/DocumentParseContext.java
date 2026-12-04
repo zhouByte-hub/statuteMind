@@ -124,10 +124,9 @@ public class DocumentParseContext {
 
     /**
      *  执行步骤模板方法：统一处理步骤的创建、开始、成功与失败标记，业务逻辑只需关注执行本身
-     *  步骤默认挂载到当前末尾步骤下（recursion = true）
      */
     public <T> T executeStep(String documentName, String stepName, Function<DocumentParseStep, T> action) {
-        DocumentParseStep parseStep = this.addStep(documentName, stepName, true);
+        DocumentParseStep parseStep = this.addStep(documentName, stepName, false);
         parseStep.start();
         try {
             T result = action.apply(parseStep);
