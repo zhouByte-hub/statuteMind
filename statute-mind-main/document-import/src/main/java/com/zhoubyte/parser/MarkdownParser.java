@@ -17,8 +17,8 @@ public class MarkdownParser implements DocumentParser{
 
 
     @Override
-    public ParsedDocument parse(byte[] documentData, String filename, DocumentParseContext context) {
-        String markdown = new String(documentData, StandardCharsets.UTF_8);
+    public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
+//        String markdown = new String(documentData, StandardCharsets.UTF_8);
         return null;
     }
 

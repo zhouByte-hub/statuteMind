@@ -84,7 +84,7 @@ public class StructureAwareChunk {
                 log.warn("文档中存在{}张图片未能绑定到任何分片，已丢弃：{}", pendingPictures.size(), pendingPictures);
             }
             return result;
-        });
+        }, true);
     }
 
     private void bindPicture(ChunkResult target, String picture) {

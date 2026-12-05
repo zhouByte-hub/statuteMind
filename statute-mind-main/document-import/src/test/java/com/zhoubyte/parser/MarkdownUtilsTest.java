@@ -1,4 +1,4 @@
-package com.zhoubyte;
+package com.zhoubyte.parser;
 
 import com.zhoubyte.utils.MarkdownUtils;
 import org.junit.jupiter.api.Test;

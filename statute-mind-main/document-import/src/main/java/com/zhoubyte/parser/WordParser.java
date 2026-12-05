@@ -34,32 +34,32 @@ public class WordParser implements DocumentParser{
     }
 
     @Override
-    public ParsedDocument parse(byte[] documentData, String filename, DocumentParseContext context) {
+    public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
         return context.executeStep(filename, "Word解析器解析文档", parseStep -> {
             List<Block> wordBlockResult = new LinkedList<>();
-            try(XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(documentData))) {
-                for (IBodyElement bodyElement : document.getBodyElements()) {
-                    WordElementParser wordElementParser = wordElementParsers.stream()
-                            .filter(item -> item.support(bodyElement))
-                            .findFirst()
-                            .orElse(applicationContext.getBean(WordParagraphElementParser.WORD_PARAGRAPH_ELEMENT_PARSER, WordElementParser.class));
-                    List<Block> blocks = wordElementParser.parseWordElement(bodyElement, context, filename);
-                    if(blocks == null || blocks.isEmpty()) {
-                        String elementParserName = wordElementParser.getClass().getSimpleName();
-                        log.info("{}内容解析器解析出的内容为空", elementParserName);
-                        continue;
-                    }
-                    wordBlockResult.addAll(blocks);
-                }
-            } catch (Exception e) {
-                throw new RuntimeException(e);
-            }
-            String blockTitle = wordBlockResult.stream()
-                    .filter(item -> BlockType.TITLE == item.getType())
-                    .map(Block::getText)
-                    .findFirst().orElse(filename);
-            return new ParsedDocument(blockTitle, filename, wordBlockResult);
-        });
+//            try(XWPFDocument document = new XWPFDocument(new ByteArrayInputStream(documentData))) {
+//                for (IBodyElement bodyElement : document.getBodyElements()) {
+//                    WordElementParser wordElementParser = wordElementParsers.stream()
+//                            .filter(item -> item.support(bodyElement))
+//                            .findFirst()
+//                            .orElse(applicationContext.getBean(WordParagraphElementParser.WORD_PARAGRAPH_ELEMENT_PARSER, WordElementParser.class));
+//                    List<Block> blocks = wordElementParser.parseWordElement(bodyElement, context, filename);
+//                    if(blocks == null || blocks.isEmpty()) {
+//                        String elementParserName = wordElementParser.getClass().getSimpleName();
+//                        log.info("{}内容解析器解析出的内容为空", elementParserName);
+//                        continue;
+//                    }
+//                    wordBlockResult.addAll(blocks);
+//                }
+//            } catch (Exception e) {
+//                throw new RuntimeException(e);
+//            }
+//            String blockTitle = wordBlockResult.stream()
+//                    .filter(item -> BlockType.TITLE == item.getType())
+//                    .map(Block::getText)
+//                    .findFirst().orElse(filename);
+            return new ParsedDocument("", filename, wordBlockResult);
+        }, true);
     }
 
 

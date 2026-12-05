@@ -1,10 +1,8 @@
-package com.zhoubyte;
+package com.zhoubyte.parser;
 
 import com.zhoubyte.utils.SimpleTokenizer;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
-
-import java.util.List;
 
 @SpringBootTest(classes = SimpleTokenizerTest.class)
 public class SimpleTokenizerTest {

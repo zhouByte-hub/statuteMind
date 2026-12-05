@@ -27,3 +27,12 @@ scorpio:
   docling:
     url: http://127.0.0.1:5001
     connect-timeout: 120
+    request-timeout: 300
+    options:
+      do-ocr: true
+      force-ocr: false
+      image-export-mode: placeholder
+      to-formats:
+        - json
+    converter-path: /v1/convert/source
+

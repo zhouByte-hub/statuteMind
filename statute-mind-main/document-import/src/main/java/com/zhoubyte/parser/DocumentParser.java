@@ -7,6 +7,6 @@ import com.zhoubyte.context.parseContext.DocumentParseContext;
 
 public interface DocumentParser extends SupportFunction {
 
-    ParsedDocument parse(byte[] documentData, String filename, DocumentParseContext context);
+    ParsedDocument parse(String content, String filename, DocumentParseContext context);
 
 }

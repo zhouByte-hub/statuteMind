@@ -22,26 +22,26 @@ public class PdfParser implements DocumentParser{
     }
 
     @Override
-    public ParsedDocument parse(byte[] documentData, String filename, DocumentParseContext context) {
+    public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
         return context.executeStep(filename, "解析PDF文档", parseStep -> {
             List<Block> blocks = new LinkedList<>();
-            try(PDDocument pdfDocument = PDDocument.load(documentData)) {
-                PDFTextStripper stripper = new PDFTextStripper();
-                for(int page = 1; page < pdfDocument.getNumberOfPages(); page++) {
-                    stripper.setStartPage(page);
-                    stripper.setEndPage(page);
-                    String pdfContent = stripper.getText(pdfDocument);
-                    if(!StringUtils.isEmpty(pdfContent)) {
-                        blocks.add(Block.text(pdfContent, page, filename));
-                    }
-                }
-            } catch (Exception e) {
-                throw new RuntimeException("解析PDF文件失败");
-            }
-            if(blocks.isEmpty()) {
-                log.info("{}文件没有识别到内容", filename);
-            }
+//            try(PDDocument pdfDocument = PDDocument.load(documentData)) {
+//                PDFTextStripper stripper = new PDFTextStripper();
+//                for(int page = 1; page < pdfDocument.getNumberOfPages(); page++) {
+//                    stripper.setStartPage(page);
+//                    stripper.setEndPage(page);
+//                    String pdfContent = stripper.getText(pdfDocument);
+//                    if(!StringUtils.isEmpty(pdfContent)) {
+//                        blocks.add(Block.text(pdfContent, page, filename));
+//                    }
+//                }
+//            } catch (Exception e) {
+//                throw new RuntimeException("解析PDF文件失败");
+//            }
+//            if(blocks.isEmpty()) {
+//                log.info("{}文件没有识别到内容", filename);
+//            }
             return new ParsedDocument(filename, filename, blocks);
-        });
+        }, true);
     }
 }

@@ -5,6 +5,9 @@ import com.zhoubyte.core.model.dto.ImportTaskStatus;
 import com.zhoubyte.core.model.entity.db.ChunkEntity;
 import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
 import com.zhoubyte.core.service.ChunkService;
+import com.zhoubyte.docling.ConvertDocumentRequest;
+import com.zhoubyte.docling.ConvertDocumentResponse;
+import com.zhoubyte.docling.DoclingRestClient;
 import io.micrometer.common.util.StringUtils;
 import tools.jackson.core.type.TypeReference;
 import com.zhoubyte.block.ParsedDocument;
@@ -54,9 +57,13 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     private final ObjectMapper objectMapper;
     private final ImportTaskMapper importTaskMapper;
     private final ChunkService chunkService;
+    private final DoclingRestClient restClient;
 
     @Value("${scorpio.chunk.cjk-size:2}")
     private Integer cjkSize;
+
+    @Value("${scorpio.docling.converter-path:/v1/convert/source}")
+    private String converterPath;
 
     @Override
     public void onMessage(MapRecord<String, String, String> message) {
@@ -100,37 +107,16 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
             CompletableFuture<Void> futureItem = CompletableFuture.runAsync(() -> {
                 try {
                     UploadFileMetadata fileMetadata = fileStorageService.getUploadFileMetadata(uploadState.getKey());
-                    byte[] fileData = fileStorageService.getFileContent(uploadState.getKey());
                     // 上下文中的文件名以 initParseStep 注册的为准，后续步骤必须使用同一名称
                     String contextFilename = fileMetadata.getFilename();
-                    ParsedDocument parse = parserRouter.parse(fileData, contextFilename, documentParseContext);
-                    if(parse == null) {
+                    // 1. 分块
+                    ParsedDocument parsedDocument = executeParse(uploadState, contextFilename, documentParseContext);
+                    if(parsedDocument == null) {
                         log.error("解析失败，解析对象为空");
                         return;
                     }
-                    List<ChunkResult> chunk = structureAwareChunk.chunk(parse, documentParseContext);
-                    // 分片预处理
-                    List<ChunkEntity> chunkEntityList = documentParseContext.executeStep(contextFilename, "chunk预处理", preStep -> {
-                        List<ChunkEntity> entities = new ArrayList<>(chunk.size());
-                        long current = 1;
-                        for (ChunkResult chunkResult : chunk) {
-                            String preTokenizer = SimpleTokenizer.preHandleTokenizer(chunkResult.getContent(), cjkSize);
-                            entities.add(ChunkEntity.builder()
-                                    .title(chunkResult.getTitle())
-                                    .sourceFile(uploadState.getFilename())
-                                    .targetFile(uploadState.getAbsolutePath())
-                                    .content(chunkResult.getContent())
-                                    .contentTok(preTokenizer)
-                                    .sparse(sparseEncoder.encodeIndex(preTokenizer))
-                                    .sectionPath(chunkResult.getSectionPath())
-                                    .blockType(chunkResult.getBlockType())
-                                    .taskId(taskId)
-                                    .bindPicture(chunkResult.getBindPictures())
-                                    .build());
-                            preStep.progress(current++, chunk.size());
-                        }
-                        return entities;
-                    });
+                    // 2. 分片
+                    List<ChunkEntity> chunkEntityList = structureChunk(parsedDocument, documentParseContext, uploadState, taskId);
                     // 分片向量化
                     documentParseContext.executeStep(contextFilename, "数据Embedding", embedStep -> {
                         long current = 1;
@@ -139,19 +125,18 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                             embedStep.progress(current++, chunkEntityList.size());
                         }
                         return null;
-                    });
-                    // 数据持久化
+                    }, false);
+                    // 3. 数据持久化
                     documentParseContext.executeStep(contextFilename, "数据持久化", persistStep -> {
                         chunkService.saveOrUpdateBatch(chunkEntityList);
                         return null;
-                    });
-                    // 提交同步消息
+                    }, false);
                     List<String> chunkIdList = chunkEntityList.stream().map(ChunkEntity::getId).toList();
                     Map<String, String> body = Map.of(
                             RedisConstant.SYNC_TASK_MESSAGE_BODY_CHUNK_IDS,
                             objectMapper.writeValueAsString(chunkIdList));
                     streamOperations.add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
-                } catch (IOException e) {
+                } catch (Exception e) {
                     failed.put(uploadState.getFilename(), e.getMessage());
                     log.error("{}分块失败，{}", uploadState.getKey(), e.getMessage());
                 }
@@ -166,6 +151,59 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         taskEntity.setMsg(objectMapper.writeValueAsString(failed));
         taskEntity.setFailedCount(failed.size());
         this.updateImportTaskStatus(taskEntity, ImportTaskStatus.END);
+    }
+
+    private ParsedDocument executeParse(UploadState uploadState, String filename, DocumentParseContext documentParseContext) {
+        return documentParseContext.executeStep(filename, "", step -> {
+            step.setExecuteProgress(0f);
+            byte[] fileData = fileStorageService.getFileContent(uploadState.getKey());
+            // 上下文中的文件名以 initParseStep 注册的为准，后续步骤必须使用同一名称
+            ConvertDocumentRequest convertRequest = ConvertDocumentRequest.builder()
+                    .sources(List.of(ConvertDocumentRequest.Sources.builder()
+                            .filename(uploadState.getFilename())
+                            .base64String(Base64.getEncoder().encodeToString(fileData))
+                            .kind("file").build()
+                    )).build();
+            try{
+                ConvertDocumentResponse response = restClient.doPostRequest(converterPath,null, convertRequest);
+                if(response == null) {
+                    return null;
+                }
+                step.setExecuteProgress(50f);
+                ParsedDocument parse = parserRouter.parse(response.getDocument().getJsonContent(), filename, documentParseContext);
+                step.setExecuteProgress(100f);
+                return parse;
+            }catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+        }, false);
+    }
+
+    private List<ChunkEntity> structureChunk(ParsedDocument document, DocumentParseContext context, UploadState uploadState, String taskId) {
+        String filename = uploadState.getFilename();
+        // 分片预处理
+        return context.executeStep(filename, "chunk预处理", preStep -> {
+            List<ChunkResult> chunk = structureAwareChunk.chunk(document, context);
+            List<ChunkEntity> entities = new ArrayList<>(chunk.size());
+            long current = 1;
+            for (ChunkResult chunkResult : chunk) {
+                String preTokenizer = SimpleTokenizer.preHandleTokenizer(chunkResult.getContent(), cjkSize);
+                entities.add(ChunkEntity.builder()
+                        .title(chunkResult.getTitle())
+                        .sourceFile(uploadState.getFilename())
+                        .targetFile(uploadState.getAbsolutePath())
+                        .content(chunkResult.getContent())
+                        .contentTok(preTokenizer)
+                        .sparse(sparseEncoder.encodeIndex(preTokenizer))
+                        .sectionPath(chunkResult.getSectionPath())
+                        .blockType(chunkResult.getBlockType())
+                        .taskId(taskId)
+                        .bindPicture(chunkResult.getBindPictures())
+                        .build());
+                preStep.progress(current++, chunk.size());
+            }
+            return entities;
+        }, false);
     }
 
 

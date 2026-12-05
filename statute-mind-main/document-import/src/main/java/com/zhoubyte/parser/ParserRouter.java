@@ -19,7 +19,7 @@ public class ParserRouter {
 
     private final List<DocumentParser> parsers;
 
-    public ParsedDocument parse(byte[] data, String filename, DocumentParseContext context) throws IOException {
+    public ParsedDocument parse(String content, String filename, DocumentParseContext context) throws IOException {
         if(StringUtils.isEmpty(filename)) {
             throw new RuntimeException("导入的文件未解析到文件名");
         }
@@ -38,7 +38,7 @@ public class ParserRouter {
         Exception parserException;
         try{
             for (DocumentParser documentParser : parserList) {
-                ParsedDocument parse = documentParser.parse(data, filename, context);
+                ParsedDocument parse = documentParser.parse(content, filename, context);
                 if(parse != null && !parse.getBlocks().isEmpty()) {
                     log.info("{}解析成功，分块长度：{}", filename, parse.getBlocks().size());
                     return parse;
