@@ -154,8 +154,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     }
 
     private ParsedDocument executeParse(UploadState uploadState, String filename, DocumentParseContext documentParseContext) {
-        return documentParseContext.executeStep(filename, "", step -> {
-            step.setExecuteProgress(0f);
+        return documentParseContext.executeStep(filename, "解析文档-内容分块", step -> {
             byte[] fileData = fileStorageService.getFileContent(uploadState.getKey());
             // 上下文中的文件名以 initParseStep 注册的为准，后续步骤必须使用同一名称
             ConvertDocumentRequest convertRequest = ConvertDocumentRequest.builder()
@@ -170,9 +169,10 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     return null;
                 }
                 step.setExecuteProgress(50f);
-                ParsedDocument parse = parserRouter.parse(response.getDocument().getJsonContent(), filename, documentParseContext);
-                step.setExecuteProgress(100f);
-                return parse;
+                Object jsonContent = response.getDocument().getJsonContent();
+                // jsonContent 是嵌套对象而非字符串，需序列化为合法 JSON 再交给解析器
+                String documentJson = jsonContent instanceof String json ? json : objectMapper.writeValueAsString(jsonContent);
+                return parserRouter.parse(documentJson, filename, documentParseContext);
             }catch (Exception e) {
                 throw new RuntimeException(e);
             }

@@ -19,7 +19,8 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
-@Component("excelParser")
+@Deprecated
+//@Component("excelParser")
 @Slf4j
 public class ExcelParser implements DocumentParser{
 
@@ -34,18 +35,18 @@ public class ExcelParser implements DocumentParser{
     public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
         return context.executeStep(filename, "Excel解析器解析文档", parseStep -> {
             List<Block> blocks = new LinkedList<>();
-//            try(XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(documentData))) {
-//                for(int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
-//                    XSSFSheet sheet = workbook.getSheetAt(sheetIndex);
-//                    String markdown = this.sheetToMarkdown(sheet, this.collectMergeValues(sheet));
-//                    if(StringUtils.isEmpty(markdown)){
-//                        continue;
-//                    }
-//                    blocks.add(Block.table(markdown, sheetIndex, filename));
-//                }
-//            } catch (Exception e) {
-//                throw new RuntimeException(e);
-//            }
+            try(XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(documentData))) {
+                for(int sheetIndex = 0; sheetIndex < workbook.getNumberOfSheets(); sheetIndex++) {
+                    XSSFSheet sheet = workbook.getSheetAt(sheetIndex);
+                    String markdown = this.sheetToMarkdown(sheet, this.collectMergeValues(sheet));
+                    if(StringUtils.isEmpty(markdown)){
+                        continue;
+                    }
+                    blocks.add(Block.table(markdown, sheetIndex, filename));
+                }
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
             return new ParsedDocument(filename, filename, blocks);
         }, true);
     }

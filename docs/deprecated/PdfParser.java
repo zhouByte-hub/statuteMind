@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 import java.util.LinkedList;
 import java.util.List;
 
-@Component("pdfParser")
+@Deprecated
+//@Component("pdfParser")
 @Slf4j
 public class PdfParser implements DocumentParser{
 

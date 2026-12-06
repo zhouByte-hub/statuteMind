@@ -16,7 +16,8 @@ import java.io.ByteArrayInputStream;
 import java.util.LinkedList;
 import java.util.List;
 
-@Component("wordParser")
+@Deprecated
+//@Component("wordParser")
 @Slf4j
 public class WordParser implements DocumentParser{
 

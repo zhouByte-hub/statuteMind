@@ -11,9 +11,13 @@ public class MarkdownUtils {
         builder.append("| ");
         builder.append(String.join(" | ", escapeAll(title)));
         builder.append(" |\n");
-        builder.append("| ");
-        builder.repeat(" | ", Math.max(title.size(), 1));
-        builder.append(" |\n");
+        // 标准分隔行 | --- | --- |，保证表格可被渲染且 splitTable 能识别
+        int columns = Math.max(title.size(), 1);
+        builder.append("|");
+        for (int i = 0; i < columns; i++) {
+            builder.append(" --- |");
+        }
+        builder.append("\n");
         for (List<String> row : rows) {
             builder.append("| ");
             builder.append(String.join(" | ", escapeAll(row)));

@@ -7,7 +7,8 @@ import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 
-@Component("markdownParser")
+@Deprecated
+//@Component("markdownParser")
 public class MarkdownParser implements DocumentParser{
 
     @Override

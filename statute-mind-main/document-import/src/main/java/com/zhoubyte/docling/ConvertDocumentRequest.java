@@ -15,8 +15,6 @@ import java.util.List;
 public class ConvertDocumentRequest {
 
     private List<Sources> sources;
-
-    // 此参数不对外暴露
     private DoclingConfig.Options options;
 
     @Data
@@ -32,7 +30,5 @@ public class ConvertDocumentRequest {
         private String filename;
         private String base64String;
     }
-
-
 
 }

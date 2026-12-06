@@ -22,7 +22,7 @@ public class DoclingRestClient {
     public DoclingRestClient(DoclingConfig doclingConfig) {
         httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(doclingConfig.getConnectTimeout()))
-                .version(HttpClient.Version.HTTP_1_1) // docling-serve(uvicorn)不支持h2c升级，收到HTTP/2协商请求会返回400
+                .version(HttpClient.Version.HTTP_1_1)
                 .followRedirects(HttpClient.Redirect.NORMAL)
                 .build();
         objectMapper = new ObjectMapper();
