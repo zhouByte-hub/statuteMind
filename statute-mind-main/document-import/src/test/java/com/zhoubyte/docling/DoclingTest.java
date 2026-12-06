@@ -13,7 +13,7 @@ import java.util.Map;
 
 public class DoclingTest {
 
-    private static final String FILE_PATH = "/Users/zhoubyte/project/java/statuteMind/docs/docling/result/Docling复杂版面解析测试样本 .docx";
+    private static final String FILE_PATH = "/Users/zhoubyte/project/java/statuteMind/docs/docling/result/Markdown复杂解析测试样本.md";
     private static final String DOCLING_URL = "http://localhost:5001";
 
     @Test
