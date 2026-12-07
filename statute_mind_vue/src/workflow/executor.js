@@ -23,7 +23,7 @@ function stringify(v){
 }
 
 /** 解析 {{#id.var#}} 引用；未命中的引用原样保留 */
-export function resolveRefs(str, ctx){
+function resolveRefs(str, ctx){
   if(typeof str !== 'string') return str
   return str.replace(VAR_RE, (m, id, name) => {
     const out = ctx[id]

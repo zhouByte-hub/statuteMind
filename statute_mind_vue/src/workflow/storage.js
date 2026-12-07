@@ -34,12 +34,12 @@ function sanitizeFlow(f){
 }
 
 /** 内置示例包装为一条可存储流程 */
-export function sampleFlow(){
+function sampleFlow(){
   return { ...sanitizeFlow(makeSampleFlow()), id: uid() }
 }
 
 /** 空白新流程：仅一个「开始」节点 */
-export function blankFlow(){
+function blankFlow(){
   return {
     id: uid(),
     name: '未命名流程',
@@ -51,7 +51,7 @@ export function blankFlow(){
   }
 }
 
-export function persist(store){
+function persist(store){
   cache = store
   try{ localStorage.setItem(KEY, JSON.stringify(store)) }catch{ /* 隐私模式等场景下静默失败 */ }
 }

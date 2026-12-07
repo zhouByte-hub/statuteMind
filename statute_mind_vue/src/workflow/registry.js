@@ -1,7 +1,7 @@
 /** 工作流节点类型注册表：图标 / 分组 / 默认配置 / 输出变量 / 摘要 */
 
 /** 内联 SVG 图标（stroke 风格，由组件统一包 <svg> 后 v-html 渲染） */
-export const NODE_ICONS = {
+const NODE_ICONS = {
   start: '<circle cx="12" cy="12" r="8.5"/><path d="M10.2 8.8l4.6 3.2-4.6 3.2V8.8Z" fill="currentColor" stroke="none"/>',
   answer: '<path d="M21 14a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v8Z"/>',
   llm: '<path d="M12 3.5l1.7 4.4 4.4 1.7-4.4 1.7L12 15.7l-1.7-4.4-4.4-1.7 4.4-1.7L12 3.5Z"/><path d="M18.6 14.6l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8.8-2Z"/>',
@@ -22,9 +22,6 @@ export const NODE_GROUPS = [
   { key: 'logic', label: '逻辑', types: ['ifelse', 'code', 'aggregator'] },
   { key: 'trans', label: '转换', types: ['template', 'http'] }
 ]
-
-/** 变量引用语法包裹：{{#nodeId.var#}} */
-export const refOf = (nodeId, varName) => `{{#${nodeId}.${varName}#}}`
 
 export const NODE_TYPES = {
   start: {
@@ -117,11 +114,6 @@ export function syncSeq(nodes){
     const m = /_(\d+)$/.exec(n.id || '')
     if(m) seq = Math.max(seq, Number(m[1]))
   }
-}
-
-/** 判断变量引用是否存在于输出变量表 */
-export function findOutVar(nodeType, varName){
-  return (NODE_TYPES[nodeType]?.outVars || []).some(v => v.name === varName)
 }
 
 function truncate(str, n){
