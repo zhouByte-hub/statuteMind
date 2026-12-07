@@ -3,7 +3,7 @@ scorpio:
     endpoint: http://localhost:19000
     access-key: rustfs
     secret-key: rustfsadmin
-    bucket-name: statute_mind
+    bucket-name: statute-mind
     region: us-east-1
   import:
     support:

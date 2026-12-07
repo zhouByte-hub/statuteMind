@@ -7,7 +7,6 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -19,7 +18,7 @@ public class ParserRouter {
 
     private final List<DocumentParser> parsers;
 
-    public ParsedDocument parse(String content, String filename, DocumentParseContext context) throws IOException {
+    public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
         if(StringUtils.isEmpty(filename)) {
             throw new RuntimeException("导入的文件未解析到文件名");
         }
@@ -33,26 +32,26 @@ public class ParserRouter {
         if(parserList.isEmpty()) {
             throw new RuntimeException("暂不支持解析[" + extension + "]格式文件");
         }
-        // 初始化导入上下文对象
-        context.initParseStep(filename, "路由选择解析器");
-        Exception parserException;
-        try{
-            for (DocumentParser documentParser : parserList) {
-                ParsedDocument parse = documentParser.parse(content, filename, context);
-                if(parse != null && !parse.getBlocks().isEmpty()) {
-                    log.info("{}解析成功，分块长度：{}", filename, parse.getBlocks().size());
-                    return parse;
+        return context.executeStep(filename, "解析路由选择器", parseStep -> {
+            Exception parserException;
+            try{
+                for (DocumentParser documentParser : parserList) {
+                    ParsedDocument parse = documentParser.parse(content, filename, context);
+                    if(parse != null && !parse.getBlocks().isEmpty()) {
+                        log.info("{}解析成功，分块长度：{}", filename, parse.getBlocks().size());
+                        return parse;
+                    }
+                    log.warn("解析器 {} 处理 {} 失败", documentParser.getClass().getSimpleName(), filename);
                 }
-                log.warn("解析器 {} 处理 {} 失败", documentParser.getClass().getSimpleName(), filename);
+                String parserName = parserList.stream()
+                        .map(item -> item.getClass().getSimpleName())
+                        .collect(Collectors.joining(","));
+                parserException = new IllegalStateException(String.format("%d个处理器全部解析失败, %s", parserList.size(), parserName));
+            } catch (Exception e) {
+                parserException = e;
             }
-            String parserName = parserList.stream()
-                    .map(item -> item.getClass().getSimpleName())
-                    .collect(Collectors.joining(","));
-            parserException = new IllegalStateException(String.format("%d个处理器全部解析失败, %s", parserList.size(), parserName));
-        } catch (Exception e) {
-            parserException = e;
-        }
-        throw new IllegalStateException("文件解析失败: " + filename, parserException);
+            throw new IllegalStateException("文件解析失败: " + filename, parserException);
+        }, true);
     }
 
 }

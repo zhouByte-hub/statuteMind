@@ -2,6 +2,8 @@ package com.zhoubyte.core.service;
 
 import com.zhoubyte.core.model.response.FileMergeResponse;
 import com.zhoubyte.core.model.response.ImportTaskResponse;
+import com.zhoubyte.core.model.response.ImportTaskStatusResponse;
+import com.zhoubyte.core.model.response.ImportTaskLogResponse;
 import com.zhoubyte.core.model.request.InitUploadRequest;
 import com.zhoubyte.core.model.response.InitUploadResponse;
 import com.zhoubyte.core.model.response.UploadTaskProgress;
@@ -37,4 +39,14 @@ public interface ImportService {
      * 查看分片任务进度
      */
     UploadTaskProgress uploadTaskProgress(String uploadId) throws IOException;
+
+    /**
+     * 查询导入任务解析状态
+     */
+    ImportTaskStatusResponse importTaskStatus(String taskId);
+
+    /**
+     * 导入任务台账：最近任务列表（按创建时间倒序）
+     */
+    List<ImportTaskLogResponse> importTaskLogs(int limit);
 }

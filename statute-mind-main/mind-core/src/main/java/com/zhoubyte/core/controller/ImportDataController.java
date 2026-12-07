@@ -26,8 +26,8 @@ public class ImportDataController {
     }
 
     @PostMapping(value = "/task:start")
-    public Result importFile(@RequestParam("fileList") List<UploadState> fileList, HttpServletRequest request) {
-        if(fileList == null) {
+    public Result importFile(@RequestBody List<UploadState> fileList, HttpServletRequest request) {
+        if(fileList == null || fileList.isEmpty()) {
             throw new IllegalArgumentException("需要导入的文件不能为空");
         }
         String clientIp = ClientIpUtils.getClientIp(request);
@@ -63,6 +63,27 @@ public class ImportDataController {
             return Result.failed(HttpStatus.BAD_REQUEST.value(), e.getMessage());
         }
     }
+
+    @GetMapping(value = "/task:status")
+    public Result importTaskStatus(@RequestParam("taskId") String taskId) {
+        try{
+            return Result.success(importService.importTaskStatus(taskId));
+        }catch (Exception e){
+            return Result.failed(HttpStatus.BAD_REQUEST.value(), e.getMessage());
+        }
+    }
+
+    @GetMapping(value = "/task:list")
+    public Result importTaskLogs(@RequestParam(value = "limit", defaultValue = "100") int limit) {
+        try{
+            return Result.success(importService.importTaskLogs(limit));
+        }catch (Exception e){
+            return Result.failed(HttpStatus.BAD_REQUEST.value(), e.getMessage());
+        }
+    }
+
+
+
 
 
 

@@ -1,14 +1,18 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import StatCard from '@/components/monitor/StatCard.vue'
 import LineChart from '@/components/monitor/LineChart.vue'
 import DonutChart from '@/components/monitor/DonutChart.vue'
 import CalendarPanel from '@/components/monitor/CalendarPanel.vue'
 import { monitor } from '@/monitor/metrics'
+import ImportTasksDrawer from '@/components/ImportTasksDrawer.vue'
 import headerImg from '@/assets/analysis_header.png'
 
 const WINDOW = 60 // 图表展示最近 60s 窗口
 let timer = null
+
+/* 导入任务台账抽屉显隐（最近任务 → 更多） */
+const showTasks = ref(false)
 
 /** 展示快照：仅按刷新节奏从采集层拷贝 */
 const view = reactive({
@@ -95,7 +99,7 @@ const fmtTime = ts => new Date(ts).toLocaleTimeString('zh-CN', { hour12: false }
           <DonutChart :items="taskStatus" center-label="任务" />
         </div>
         <div class="chartbox">
-          <h3>最近任务 <em>新在前</em></h3>
+          <h3>最近任务 <em>新在前</em><button class="more" @click="showTasks = true">更多</button></h3>
           <ul class="tasks">
             <li v-for="t in view.tasks" :key="t.id">
               <span class="tk" :class="t.status">{{ t.status === 'success' ? '成功' : t.status === 'failed' ? '失败' : '跳过' }}</span>
@@ -158,6 +162,9 @@ const fmtTime = ts => new Date(ts).toLocaleTimeString('zh-CN', { hour12: false }
       </div>
     </section>
 
+    <!-- 导入任务台账：底部抽屉 + 逐文件日志右侧抽屉 -->
+    <ImportTasksDrawer :open="showTasks" @close="showTasks = false" />
+
   </section>
 </template>
 
@@ -193,6 +200,9 @@ const fmtTime = ts => new Date(ts).toLocaleTimeString('zh-CN', { hour12: false }
 .chartbox{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
 .chartbox h3{font-size:13.5px;font-weight:700;color:var(--ink);margin-bottom:10px;display:flex;align-items:baseline;gap:8px}
 .chartbox h3 em{font-style:normal;font-size:11px;font-weight:500;color:var(--faint)}
+/* 最近任务右上角「更多」：弹出导入任务台账抽屉 */
+.chartbox h3 .more{margin-left:auto;font-size:12px;font-weight:600;color:var(--blue);background:none;border:0;padding:0;cursor:pointer;font-family:inherit}
+.chartbox h3 .more:hover{color:var(--blue-h);text-decoration:underline}
 
 /* 最近任务列表 */
 .tasks{list-style:none;display:flex;flex-direction:column;gap:8px;max-height:172px;overflow:auto}

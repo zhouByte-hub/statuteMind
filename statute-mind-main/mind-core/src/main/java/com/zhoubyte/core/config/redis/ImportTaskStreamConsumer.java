@@ -28,13 +28,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.connection.stream.MapRecord;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StreamOperations;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.stream.StreamListener;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-import java.io.IOException;
 import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
@@ -45,7 +44,7 @@ import java.util.concurrent.Executor;
 @RequiredArgsConstructor
 public class ImportTaskStreamConsumer implements StreamListener<String, MapRecord<String, String, String>> {
 
-    private final RedisTemplate<String, Object> redisTemplate;
+    private final StringRedisTemplate redisTemplate;
     private final ImportProperties importProperties;
     private final FileStorageService fileStorageService;
     private final ScorpioContext scorpioContext;
@@ -117,7 +116,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     }
                     // 2. 分片
                     List<ChunkEntity> chunkEntityList = structureChunk(parsedDocument, documentParseContext, uploadState, taskId);
-                    // 分片向量化
+                    // 3. 分片向量化
                     documentParseContext.executeStep(contextFilename, "数据Embedding", embedStep -> {
                         long current = 1;
                         for (ChunkEntity chunkEntity : chunkEntityList) {
@@ -126,7 +125,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                         }
                         return null;
                     }, false);
-                    // 3. 数据持久化
+                    // 4. 数据持久化
                     documentParseContext.executeStep(contextFilename, "数据持久化", persistStep -> {
                         chunkService.saveOrUpdateBatch(chunkEntityList);
                         return null;
@@ -135,7 +134,8 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     Map<String, String> body = Map.of(
                             RedisConstant.SYNC_TASK_MESSAGE_BODY_CHUNK_IDS,
                             objectMapper.writeValueAsString(chunkIdList));
-                    streamOperations.add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
+                    // 消息体为 JSON 文本，走 String 序列化器写入，避免被 redisTemplate 的 JSON 序列化器再编码一层
+                    redisTemplate.opsForStream().add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
                 } catch (Exception e) {
                     failed.put(uploadState.getFilename(), e.getMessage());
                     log.error("{}分块失败，{}", uploadState.getKey(), e.getMessage());
@@ -182,7 +182,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     private List<ChunkEntity> structureChunk(ParsedDocument document, DocumentParseContext context, UploadState uploadState, String taskId) {
         String filename = uploadState.getFilename();
         // 分片预处理
-        return context.executeStep(filename, "chunk预处理", preStep -> {
+        return context.executeStep(filename, "chunk预处理-转换", preStep -> {
             List<ChunkResult> chunk = structureAwareChunk.chunk(document, context);
             List<ChunkEntity> entities = new ArrayList<>(chunk.size());
             long current = 1;

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zhoubyte.block.Block;
 import com.zhoubyte.block.BlockType;
 import com.zhoubyte.block.ParsedDocument;
+import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.context.parseContext.DocumentParseContext;
 import com.zhoubyte.docling.model.DocItem;
 import com.zhoubyte.docling.model.DoclingDocument;
@@ -29,23 +30,29 @@ import java.util.Set;
 /**
  * Docling 统一解析器：将 docling 输出的 DoclingDocument JSON
  * （word/pdf/excel/markdown 四类文档共用同一 schema）转换为 {@link Block} 列表。
- * <p>
- * 转换约定：标题→TITLE、正文/列表/批注→TEXT、表格→TABLE(markdown)、
- * 图片→IMAGE(纯base64)、公式→TEXT($$..$$)、代码→TEXT(围栏代码块)；
- * 页眉页脚跳过，无内嵌数据的图片占位跳过，Excel 每个 sheet 以 TITLE 块开头。
  */
-@Component("doclingParser")
+@Component("doclingAnalyseStructureParser")
 @Slf4j
-public class DoclingParser implements DocumentParser {
+public class DoclingAnalyseStructureParser implements DocumentParser {
 
     private static final String NOTES_LAYER = "notes";
     private static final String BASE64_MARKER = "base64,";
-
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    // 支持 @Value 绑定 YAML 列表（scorpio.import.support 为列表形式），须走 ConfigurationProperties
+    private final ImportProperties importProperties;
+
+    public DoclingAnalyseStructureParser(ImportProperties importProperties) {
+        this.importProperties = importProperties;
+    }
 
     @Override
     public boolean support(String extension) {
-        return List.of("docx", "pdf", "xlsx", "xlsm", "xls", "md", "markdown").contains(extension);
+        List<String> supportExtensionList = importProperties.getSupport();
+        if(supportExtensionList == null || supportExtensionList.isEmpty()) {
+            return false;
+        }
+        return supportExtensionList.contains(extension);
     }
 
     @Override
@@ -94,9 +101,7 @@ public class DoclingParser implements DocumentParser {
                 }
             }
             case GroupItem group -> convertGroup(group, page, registry, emitted, blocks, filename);
-            default -> {
-                log.info("无匹配项");
-            }
+            default -> log.info("无匹配项");
         }
     }
 

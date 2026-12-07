@@ -3,8 +3,9 @@ package com.zhoubyte.docling;
 import com.alibaba.fastjson2.JSON;
 import com.zhoubyte.block.ParsedDocument;
 import com.zhoubyte.config.DoclingConfig;
+import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.context.ScorpioContext;
-import com.zhoubyte.parser.DoclingParser;
+import com.zhoubyte.parser.DoclingAnalyseStructureParser;
 import com.zhoubyte.parser.DocumentParser;
 import org.junit.jupiter.api.Test;
 
@@ -56,7 +57,9 @@ public class DoclingTest {
     public void testDoclingParse() {
         try {
             String content = Files.readString(Path.of(RESULT_PATH));
-            DocumentParser parser = new DoclingParser();
+            ImportProperties props = new ImportProperties();
+            props.setSupport(List.of("md", "markdown", "docx", "xlsx", "xlsm", "pdf"));
+            DocumentParser parser = new DoclingAnalyseStructureParser(props);
             ScorpioContext context = new ScorpioContext();
 
             // 直接调用解析器时需先初始化上下文（生产环境由 ParserRouter 完成）
