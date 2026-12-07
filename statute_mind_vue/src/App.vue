@@ -1,10 +1,24 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { NConfigProvider } from 'naive-ui'
 import TopBar from '@/components/TopBar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import AiLawyer from '@/components/AiLawyer.vue'
 import { prefersReduced } from '@/utils/env'
+
+/* Naive UI 主题：对齐站点设计变量（主色 / 字体 / 圆角） */
+const themeOverrides = {
+  common: {
+    primaryColor: '#3D5CE5',
+    primaryColorHover: '#5A73EA',
+    primaryColorPressed: '#2F49CE',
+    primaryColorSuppl: '#3D5CE5',
+    borderRadius: '8px',
+    borderRadiusSmall: '6px',
+    fontFamily: "'Noto Sans SC', -apple-system, 'PingFang SC', sans-serif"
+  }
+}
 
 /** 顶部导航顺序：向右切换新页从右滑入，向左切换从左滑入（PPT 式） */
 const ORDER = ['search', 'judge', 'library', 'workflow', 'workflow-edit', 'monitor']
@@ -20,16 +34,18 @@ watch(() => route.name, (n, o) => {
 </script>
 
 <template>
-  <TopBar />
-  <main>
-    <RouterView v-slot="{ Component }">
-      <Transition :name="tname">
-        <component :is="Component" :key="route.name" />
-      </Transition>
-    </RouterView>
-  </main>
-  <SiteFooter />
-  <AiLawyer />
+  <NConfigProvider :theme-overrides="themeOverrides">
+    <TopBar />
+    <main>
+      <RouterView v-slot="{ Component }">
+        <Transition :name="tname">
+          <component :is="Component" :key="route.name" />
+        </Transition>
+      </RouterView>
+    </main>
+    <SiteFooter />
+    <AiLawyer />
+  </NConfigProvider>
 </template>
 
 <style scoped>

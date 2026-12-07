@@ -4,10 +4,11 @@ import { useRoute, useRouter } from 'vue-router'
 import ChipsRow from '@/components/ChipsRow.vue'
 import LibRow from '@/components/LibRow.vue'
 import ImportProgress from '@/components/ImportProgress.vue'
+import ImportTasksDrawer from '@/components/ImportTasksDrawer.vue'
 import { store } from '@/store/app'
 import { useNav } from '@/composables/useNav'
 import { CATS, STATUTES, statuteDetail } from '@/data/mock'
-import { supportExtensions, uploadDocument, importTaskStatus } from '@/api/import'
+import { supportExtensions, uploadDocument, uploadProgress } from '@/api/import'
 import { beginTask } from '@/monitor/metrics'
 
 const route = useRoute()
@@ -19,54 +20,33 @@ const uploading = ref(false)
 const fileEl = ref(null)
 const flashSeqs = reactive({}) // 条目 id → 定位高亮触发序号
 
-/* 导入任务状态：驱动右上角气泡与解析进度抽屉（ImportProgress 组件） */
+/* 导入任务状态：驱动右上角气泡（ImportProgress 组件） */
 const job = reactive({
   active: false,      // 气泡可见
-  phase: 'idle',      // upload | merge | task | parse | done | error | idle
-  errPhase: '',       // 失败发生所在阶段（upload / parse），用于抽屉定位失败步骤
-  pct: 0,             // 上传进度 0-100
+  phase: 'idle',      // upload | merge | task | done | error | idle
+  pct: 0,             // 本地估算上传进度 0-100
   txt: '',
   name: '',
   size: 0,
-  taskId: '',
-  taskStatus: '',     // 后端任务状态：UN_INVOKE / INVOKE / END / ERROR
-  failedCount: 0,
-  msg: '',
-  startedAt: 0,
-  parseAt: 0,         // 进入异步解析的时间戳（抽屉耗时统计用）
-  endAt: 0
+  taskId: '',         // 导入任务 ID（气泡「查看解析日志」入口用）
+  uploadId: '',       // 分片上传任务 ID（/import/progress 轮询用）
+  srvDone: 0,         // 服务端确认已落盘分片数（/import/progress）
+  srvTotal: 0,        // 服务端确认总分片数
+  srvPct: 0           // 服务端确认进度百分比
 })
 
-/** 后端解析状态轮询：每 2s 一次，END / ERROR 时停止 */
-let pollTimer = null
-function stopPoll(){ clearInterval(pollTimer); pollTimer = null }
-function pollTask(taskId){
-  stopPoll()
-  pollTimer = setInterval(async () => {
+/** 服务端分片进度轮询：每 2s 查询 /import/progress，进入合并阶段后停止（分片目录已清理） */
+let progressTimer = null
+function stopProgressPoll(){ clearInterval(progressTimer); progressTimer = null }
+function pollUploadProgress(uploadId){
+  stopProgressPoll()
+  progressTimer = setInterval(async () => {
     try{
-      const s = await importTaskStatus(taskId)
-      job.taskStatus = s.taskStatus || ''
-      job.failedCount = s.failedCount || 0
-      job.msg = s.msg || ''
-      if(s.taskStatus === 'INVOKE'){
-        job.phase = 'parse'
-        job.txt = '后端解析中：解析文档 → 内容分片 → 向量化 → 持久化'
-      }else if(s.taskStatus === 'END' || s.taskStatus === 'ERROR'){
-        stopPoll()
-        job.endAt = Date.now()
-        if(s.taskStatus === 'END'){
-          job.phase = 'done'
-          job.txt = s.failedCount > 0 ? `解析完成，${s.failedCount} 个文件解析失败` : '解析完成，条目已进入知识库'
-        }else{
-          job.phase = 'error'
-          job.errPhase = 'parse'
-          job.txt = '解析任务执行失败'
-        }
-      }else{
-        job.phase = 'parse'
-        job.txt = '解析任务排队中，等待后端调度…'
-      }
-    }catch{ /* 网络抖动忽略，等待下一轮 */ }
+      const p = await uploadProgress(uploadId)
+      job.srvDone = (p.uploadedChunks || []).length
+      job.srvTotal = p.totalChunk || 0
+      job.srvPct = p.progress || 0
+    }catch{ /* 接口暂不可用时回退展示本地估算进度 */ }
   }, 2000)
 }
 
@@ -197,18 +177,19 @@ async function runUpload(file){
   if(uploading.value) return
   const end = beginTask('import', file.name)
   uploading.value = true
-  stopPoll()
+  stopProgressPoll()
   Object.assign(job, {
-    active: true, phase: 'upload', errPhase: '', pct: 0, txt: '准备上传…',
-    name: file.name, size: file.size, taskId: '', taskStatus: '',
-    failedCount: 0, msg: '', startedAt: Date.now(), parseAt: 0, endAt: 0
+    active: true, phase: 'upload', pct: 0, txt: '准备上传…',
+    name: file.name, size: file.size, taskId: '',
+    uploadId: '', srvDone: 0, srvTotal: 0, srvPct: 0
   })
   try{
     const r = await uploadDocument(file, {
       onHash: p => { job.phase = 'upload'; job.pct = Math.round(p * 8); job.txt = `计算文件指纹 ${Math.round(p * 100)}%` },
+      onInit: init => { job.uploadId = init.uploadId; pollUploadProgress(init.uploadId) },
       onChunk: (done, total) => { job.phase = 'upload'; job.pct = 8 + Math.round((done / total) * 82); job.txt = `分片上传 ${done}/${total} · ${(file.size / 1048576).toFixed(1)}MB` },
       onStage: s => {
-        if(s.includes('合并')) job.phase = 'merge'
+        if(s.includes('合并')){ job.phase = 'merge'; stopProgressPoll() }
         else if(s.includes('创建')) job.phase = 'task'
         job.pct = Math.max(job.pct, 90)
         job.txt = s
@@ -216,29 +197,27 @@ async function runUpload(file){
     })
     job.pct = 100
     job.taskId = r.taskId
-    job.phase = 'parse'
-    job.parseAt = Date.now()
-    job.txt = '解析任务已提交，等待后端调度…'
+    job.phase = 'done'
+    job.txt = `导入成功，解析任务已创建（${String(r.taskId).slice(0, 8)}…），解析入库为异步流程，解析日志可在监控页任务台账查看`
     store.applyUpload()
     if(store.catFilter !== '全部' && store.catFilter !== '导入') store.setFilter('全部')
     store.uploaded.forEach(u => flashRow(u.id))
     end('success', '导入任务已创建')
-    pollTask(r.taskId) // 轮询后端异步解析状态，驱动气泡与抽屉
   }catch(e){
-    stopPoll()
+    stopProgressPoll()
     job.phase = 'error'
-    job.errPhase = 'upload'
-    job.endAt = Date.now()
     job.txt = `上传失败：${e.message || e}`
     end('failed', String(e.message || e))
   }finally{
     uploading.value = false
   }
 }
-/** 气泡上的关闭按钮：隐藏气泡（抽屉保留，可再次通过重新导入唤起） */
+/** 气泡上的关闭按钮：隐藏气泡 */
 function dismissJob(){ job.active = false }
+/** 气泡「查看解析日志」：打开任务台账抽屉并定位当前任务 */
+const showLedger = ref(false)
 onBeforeUnmount(() => {
-  stopPoll()
+  stopProgressPoll()
   window.removeEventListener('keydown', onKey)
   window.removeEventListener('click', onDocClick)
 })
@@ -427,8 +406,9 @@ watch(() => store.replay, r => { if(r?.type === 'library') flashRow(r.id) })
       </div>
     </div>
 
-    <!-- 导入进度：右上角悬浮气泡 + 解析进度抽屉 -->
-    <ImportProgress :job="job" @dismiss="dismissJob" />
+    <!-- 导入进度：右上角悬浮气泡 + 任务台账抽屉（查看解析日志入口） -->
+    <ImportProgress :job="job" @dismiss="dismissJob" @view-log="showLedger = true" />
+    <ImportTasksDrawer :open="showLedger" :focus-task-id="job.taskId" @close="showLedger = false" />
   </section>
 </template>
 

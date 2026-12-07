@@ -203,8 +203,8 @@ function seedDemo(){
   }
 }
 
-/** 加载持久化的按日记录；首次访问生成演示历史；仅保留最近 120 天 */
-export function loadDays(){
+/** 加载持久化的按日记录；首次访问生成演示历史；仅保留最近 120 天（仅模块初始化时内部调用） */
+function loadDays(){
   try{
     const raw = localStorage.getItem(DAY_KEY)
     if(raw){ Object.assign(monitor.days, JSON.parse(raw)) }

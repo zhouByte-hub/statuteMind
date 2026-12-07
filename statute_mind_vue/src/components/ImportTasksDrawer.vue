@@ -1,34 +1,43 @@
 <script setup>
-/**
- * 导入任务台账抽屉：
- * - 底部弹出抽屉：任务表格（状态 / 文件 / 失败数 / 时间 / 操作）
- * - 行内「查看日志」→ 右侧再弹出「导入日志」抽屉，逐文件展示解析结果与失败明细
- * 从「运行监控 → 最近任务 → 更多」触发；有进行中任务时每 5s 自动刷新
- */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { importTaskLogs } from '@/api/import'
 
-const props = defineProps({ open: { type: Boolean, default: false } })
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
+import {
+  NDrawer, NDrawerContent, NDataTable, NTag, NTooltip, NPagination,
+  NButton, NEmpty, NSpin
+} from 'naive-ui'
+import { importTaskList } from '@/api/import'
+const props = defineProps({
+  open: { type: Boolean, default: false },
+  /** 打开时自动定位并弹出该任务的导入日志（气泡「查看解析日志」入口用） */
+  focusTaskId: { type: String, default: '' }
+})
 const emit = defineEmits(['close'])
 
 const tasks = ref([])
 const loading = ref(false)
 const errMsg = ref('')
 const logTask = ref(null) // 当前查看日志的任务（右侧抽屉）
+const page = ref(1)       // 服务端分页：页码从 1 起
+const size = 10           // 每页条数（后端最小 10）
+const total = ref(0)      // 总任务数
 
-const STATUS_MAP = {
-  UN_INVOKE: { label: '排队中', cls: 'wait' },
-  INVOKE: { label: '解析中', cls: 'run' },
-  RE_INVOKE: { label: '重新执行', cls: 'run' },
-  END: { label: '已完成', cls: 'ok' },
-  ERROR: { label: '已失败', cls: 'err' }
-}
 const running = computed(() => tasks.value.some(t => ['UN_INVOKE', 'INVOKE', 'RE_INVOKE'].includes(t.taskStatus)))
 
-function statusOf(t){
-  const s = STATUS_MAP[t.taskStatus] || { label: t.taskStatus || '未知', cls: 'wait' }
-  if(s.cls === 'ok' && t.failedCount > 0) return { label: `部分失败（${t.failedCount}）`, cls: 'warn' }
-  return s
+/* 状态值 → NTag 颜色（展示仍为 taskStatus 原始值） */
+const STATUS_TYPE = {
+  UN_INVOKE: 'default',
+  INVOKE: 'info',
+  RE_INVOKE: 'info',
+  END: 'success',
+  ERROR: 'error'
+}
+
+/** 执行时间：updateTime - createTIme；小于一分钟以秒为单位，超过一分钟以分钟为单位 */
+function durationOf(row){
+  if(!row.createTIme || !row.updateTime) return '—'
+  const s = (new Date(row.updateTime) - new Date(row.createTIme)) / 1000
+  if(isNaN(s) || s < 0) return '—'
+  return s < 60 ? `${Math.max(1, Math.round(s))} 秒` : `${Math.round(s / 60)} 分钟`
 }
 
 /** 失败明细：msg 为 filename → 错误信息的 JSON，解析失败降级为原始文本 */
@@ -40,11 +49,11 @@ function failedMap(t){
 /** 单个文件的解析结果日志 */
 function fileLog(t, name){
   const fm = failedMap(t)
-  if(fm[name]) return { cls: 'err', label: '失败', detail: fm[name] }
-  if(fm.__raw) return { cls: 'err', label: '失败', detail: fm.__raw }
-  if(t.taskStatus === 'END') return { cls: 'ok', label: '成功', detail: '解析 → 分片 → 向量化 → 持久化 全部完成，已进入检索链路' }
-  if(['INVOKE', 'RE_INVOKE'].includes(t.taskStatus)) return { cls: 'run', label: '解析中', detail: '后端解析进行中（解析文档 → 内容分片 → 向量化 → 持久化）' }
-  return { cls: 'wait', label: '排队中', detail: '等待后端调度执行' }
+  if(fm[name]) return { type: 'error', label: '失败', detail: fm[name] }
+  if(fm.__raw) return { type: 'error', label: '失败', detail: fm.__raw }
+  if(t.taskStatus === 'END') return { type: 'success', label: '成功', detail: '解析 → 分片 → 向量化 → 持久化 全部完成，已进入检索链路' }
+  if(['INVOKE', 'RE_INVOKE'].includes(t.taskStatus)) return { type: 'info', label: '解析中', detail: '后端解析进行中（解析文档 → 内容分片 → 向量化 → 持久化）' }
+  return { type: 'default', label: '排队中', detail: '等待后端调度执行' }
 }
 
 const fmtTime = s => {
@@ -53,12 +62,52 @@ const fmtTime = s => {
   return isNaN(d) ? s : d.toLocaleString('zh-CN', { hour12: false })
 }
 
+/** 归一化后端原始实体：从 uploadFilesJson 解析文件名列表 */
+function normalize(e){
+  let filenames = []
+  try{
+    filenames = (JSON.parse(e.uploadFilesJson || '[]') || [])
+      .map(f => f?.filename).filter(Boolean)
+  }catch{ /* JSON 解析失败降级为空列表 */ }
+  return { ...e, filenames }
+}
+
+/** 表格列定义 */
+const columns = [
+  { align: 'center', title: '任务ID', key: 'taskId', width: 180, render: row =>
+      h('span', { title: row.taskId, style: 'cursor:help;font-variant-numeric:tabular-nums' }, String(row.taskId).slice(0, 25) + '…') },
+  { align: 'center', title: '客户端IP', key: 'submitIp', width: 130, ellipsis: { tooltip: true }, render: row => row.submitIp || '—' },
+  { align: 'center', title: '状态', key: 'taskStatus', width: 110, render: row =>
+      h(NTag, { type: STATUS_TYPE[row.taskStatus] || 'default', size: 'small', bordered: false, round: true },
+        { default: () => row.taskStatus || '—' }) },
+  { align: 'center', title: '创建时间', key: 'createTIme', width: 165, render: row => fmtTime(row.createTIme) },
+  { align: 'center', title: '更新时间', key: 'updateTime', width: 165, render: row => fmtTime(row.updateTime) },
+  { align: 'center', title: '执行时间', key: 'duration', width: 95, render: row => durationOf(row) },
+  { align: 'center', title: '失败情况', key: 'failed', width: 100, render: row => row.failedCount > 0
+      ? h(NTooltip, { style: 'white-space:pre-line;max-width:320px' }, {
+          trigger: () => h(NTag, { type: 'error', size: 'small', bordered: false, round: true }, { default: () => '失败' }),
+          default: () => `失败文件数：${row.failedCount}\n失败原因：${row.msg || '未记录'}`
+        })
+      : h(NTag, { type: 'success', size: 'small', bordered: false, round: true }, { default: () => '成功' }) },
+  { align: 'center', title: '操作', key: 'op', width: 130, render: row =>
+      h(NButton, { size: 'small', type: 'primary', quaternary: true, onClick: () => { logTask.value = row } },
+        { default: () => '查看执行日志' }) }
+]
+
 async function load(){
   loading.value = true
   errMsg.value = ''
   try{
-    const list = await importTaskLogs(100)
-    tasks.value = Array.isArray(list) ? list : []
+    const resp = await importTaskList({ page: page.value, size })
+    total.value = resp?.total || 0
+    tasks.value = (resp?.records || []).map(normalize)
+    // 页码越界矫正（如当前页数据被删光）
+    const maxPage = Math.max(1, Math.ceil(total.value / size))
+    if(!tasks.value.length && total.value > 0 && page.value > maxPage){
+      page.value = maxPage
+      loading.value = false
+      return load()
+    }
     // 日志抽屉打开时同步刷新其任务数据
     if(logTask.value){
       logTask.value = tasks.value.find(t => t.taskId === logTask.value.taskId) || logTask.value
@@ -69,122 +118,87 @@ async function load(){
     loading.value = false
   }
 }
+function onPageChange(p){ page.value = p; load() }
 
-/* 打开时拉取一次；进行中每 5s 轮询 */
+/* 打开时拉取一次（focusTaskId 命中则直接弹出其日志）；进行中每 5s 轮询 */
 let timer = null
-watch(() => props.open, o => {
+watch(() => props.open, async o => {
   clearInterval(timer)
   timer = null
   if(o){
-    load()
+    await load()
+    if(props.focusTaskId) logTask.value = tasks.value.find(t => t.taskId === props.focusTaskId) || null
     timer = setInterval(() => { if(running.value) load() }, 5000)
   }else{
     logTask.value = null
   }
 })
-onBeforeUnmount(() => {
-  clearInterval(timer)
-  window.removeEventListener('keydown', onKey)
-})
-
-/* ESC 关闭顶层弹层：先日志抽屉，再台账抽屉 */
-function onKey(e){
-  if(e.key !== 'Escape' || !props.open) return
-  if(logTask.value) logTask.value = null
-  else emit('close')
-}
-watch(() => props.open, o => {
-  if(o) window.addEventListener('keydown', onKey)
-  else window.removeEventListener('keydown', onKey)
-})
+onBeforeUnmount(() => clearInterval(timer))
 </script>
 
 <template>
   <!-- 底部弹出的台账抽屉 -->
-  <div v-if="open" class="bsOverlay" @click.self="emit('close')">
-    <div class="bsheet" role="dialog" aria-label="导入任务台账">
-      <header class="bHead">
-        <div class="bTitle">
+  <NDrawer
+    :show="open" placement="bottom" :height="520" :auto-focus="false"
+    @update:show="v => !v && emit('close')"
+  >
+    <NDrawerContent closable @close="emit('close')">
+      <template #header>
+        <div class="hd">
           <h2>导入任务台账</h2>
-          <p>共 <b class="num-tab">{{ tasks.length }}</b> 条任务{{ running ? ' · 有进行中任务，自动刷新中' : '' }} · 点击行尾「查看日志」查看逐文件解析结果</p>
+          <p>共 <b class="num-tab">{{ total }}</b> 条任务{{ running ? ' · 有进行中任务，自动刷新中' : '' }}</p>
         </div>
-        <button class="refresh" :class="{ spinning: loading }" aria-label="刷新台账" @click="load">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4h-4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
+      </template>
+      <template #header-extra>
+        <NButton size="small" quaternary :loading="loading" @click="load">
           刷新
-        </button>
-        <button class="bClose" aria-label="关闭台账" @click="emit('close')">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </header>
+        </NButton>
+      </template>
 
-      <p v-if="errMsg" class="err" role="alert">{{ errMsg }}</p>
-      <div v-if="!tasks.length && !loading && !errMsg" class="empty">
-        暂无导入任务 —— 到「知识库」上传文档后，任务会记录在这里
-      </div>
+      <NSpin :show="loading">
+        <NDataTable
+          :columns="columns" :data="tasks" size="small"
+          :bordered="false" :row-key="r => r.taskId"
+          :row-class-name="r => r.taskId === logTask?.taskId ? 'sel-row' : ''"
+          :bottom-right-bordered="false"
+        >
+          <template #empty>
+            <NEmpty description="暂无导入任务 —— 到「知识库」上传文档后，任务会记录在这里" />
+          </template>
+        </NDataTable>
+        <p v-if="errMsg" class="err" role="alert">{{ errMsg }}</p>
+      </NSpin>
 
-      <div v-else class="tWrap">
-        <table class="tTable">
-          <thead>
-            <tr>
-              <th>状态</th>
-              <th>导入文件</th>
-              <th class="num">失败</th>
-              <th>创建时间</th>
-              <th>最近变更</th>
-              <th class="op">操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="t in tasks" :key="t.taskId" :class="{ sel: logTask?.taskId === t.taskId }">
-              <td><span class="st" :class="statusOf(t).cls">{{ statusOf(t).label }}</span></td>
-              <td class="fname" :title="t.filenames.join('、')">
-                {{ t.filenames.join('、') || '未知文件' }}
-                <em v-if="t.filenames.length > 1" class="num-tab">{{ t.filenames.length }} 个</em>
-              </td>
-              <td class="num num-tab" :class="{ bad: t.failedCount > 0 }">{{ t.failedCount }}</td>
-              <td class="num-tab dim">{{ fmtTime(t.createTime) }}</td>
-              <td class="num-tab dim">{{ fmtTime(t.updateTime) }}</td>
-              <td class="op">
-                <button class="logBtn" @click="logTask = t">
-                  查看日志
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                    <path d="m9 6 6 6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-                  </svg>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
+      <template #footer>
+        <NPagination
+          :page="page" :page-count="Math.max(1, Math.ceil(total / size))"
+          :item-count="total" :page-size="size"
+          :simple="true" @update:page="onPageChange"
+        />
+      </template>
+    </NDrawerContent>
+  </NDrawer>
 
   <!-- 右侧弹出的导入日志抽屉 -->
-  <div v-if="logTask" class="lOverlay" @click.self="logTask = null">
-    <aside class="lPanel" role="dialog" aria-label="导入日志">
-      <header class="lHead">
-        <div class="lTitle">
+  <NDrawer
+    :show="!!logTask" placement="right" :width="420" :auto-focus="false"
+    @update:show="v => !v && (logTask = null)"
+  >
+    <NDrawerContent v-if="logTask" closable @close="logTask = null">
+      <template #header>
+        <div class="hd">
           <h2>导入日志</h2>
           <p :title="logTask.filenames.join('、')">{{ logTask.filenames.join('、') || '未知文件' }}</p>
         </div>
-        <span class="st" :class="statusOf(logTask).cls">{{ statusOf(logTask).label }}</span>
-        <button class="bClose" aria-label="关闭导入日志" @click="logTask = null">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </header>
+      </template>
       <div class="lMeta">
-        <span>创建 {{ fmtTime(logTask.createTime) }}</span>
-        <span>最近状态变更 {{ fmtTime(logTask.updateTime) }}</span>
+        <NTag size="small" bordered round>{{ logTask.taskStatus || '—' }}</NTag>
+        <span class="num-tab">创建 {{ fmtTime(logTask.createTIme) }}</span>
+        <span class="num-tab">更新 {{ fmtTime(logTask.updateTime) }}</span>
       </div>
       <div class="lBody">
         <div v-for="name in (logTask.filenames.length ? logTask.filenames : ['未知文件'])" :key="name" class="logRow">
-          <span class="st" :class="fileLog(logTask, name).cls">{{ fileLog(logTask, name).label }}</span>
+          <NTag :type="fileLog(logTask, name).type" size="small" bordered round>{{ fileLog(logTask, name).label }}</NTag>
           <div class="fbody">
             <b>{{ name }}</b>
             <span>{{ fileLog(logTask, name).detail }}</span>
@@ -192,75 +206,27 @@ watch(() => props.open, o => {
         </div>
         <p class="tid">完整任务 ID：<code>{{ logTask.taskId }}</code></p>
       </div>
-    </aside>
-  </div>
+    </NDrawerContent>
+  </NDrawer>
 </template>
 
 <style scoped>
-/* ===== 底部台账抽屉 ===== */
-.bsOverlay{position:fixed;inset:0;z-index:79;background:rgba(23,26,33,.35);animation:fadein .18s both}
-.bsheet{
-  position:fixed;left:0;right:0;bottom:0;z-index:80;height:min(62vh,540px);
-  background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -12px 40px rgba(23,26,33,.2);
-  display:flex;flex-direction:column;animation:up .32s var(--ease) both;
-}
-@keyframes up{from{transform:translateY(60px);opacity:0}to{transform:none;opacity:1}}
-.bHead{display:flex;align-items:flex-start;gap:12px;padding:16px 20px 12px;border-bottom:1px solid var(--line2)}
-.bTitle{flex:1;min-width:0}
-.bTitle h2{margin:0;font-size:16.5px;font-weight:800}
-.bTitle p{margin:5px 0 0;font-size:12px;color:var(--muted)}
-.refresh{flex:none;display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border:1px solid var(--line);border-radius:9px;background:#fff;font:600 12px 'Noto Sans SC',sans-serif;color:var(--ink2);cursor:pointer;transition:border-color .15s,color .15s}
-.refresh:hover{border-color:var(--blue);color:var(--blue)}
-.refresh.spinning svg{animation:spin .8s linear infinite}
-@keyframes spin{to{transform:rotate(360deg)}}
-.bClose{flex:none;width:28px;height:28px;border:0;border-radius:99px;background:var(--gray);color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
-.bClose:hover{background:#E3E7EF;color:var(--ink2)}
-.err{margin:10px 20px 0;padding:9px 13px;border-radius:10px;background:#FDF1EF;border:1px solid #F1C4BE;font-size:12px;color:#B3261E}
-.empty{flex:1;display:flex;align-items:center;justify-content:center;font-size:13px;color:var(--muted)}
+/* 抽屉头部标题组 */
+.hd h2{margin:0;font-size:16.5px;font-weight:800;color:var(--ink)}
+.hd p{margin:4px 0 0;font-size:12px;color:var(--muted)}
+.err{margin:10px 0 0;padding:9px 13px;border-radius:10px;background:#FDF1EF;border:1px solid #F1C4BE;font-size:12px;color:#B3261E}
 
-/* 任务表格 */
-.tWrap{flex:1;min-height:0;overflow:auto;padding:0 8px 8px}
-.tTable{width:100%;border-collapse:collapse;font-size:12.5px}
-.tTable th{position:sticky;top:0;background:#fff;text-align:left;font-size:11.5px;font-weight:700;color:var(--faint);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap;z-index:1}
-.tTable td{padding:10px 12px;border-bottom:1px solid var(--line2);vertical-align:middle;min-width:0}
-.tTable tbody tr:hover{background:#FAFBFD}
-.tTable tbody tr.sel{background:#F5F7FF}
-.tTable .num{white-space:nowrap}
-.tTable .num.bad{color:#C63A30;font-weight:700}
-.dim{color:var(--muted);font-size:11.5px;white-space:nowrap}
-.fname{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
-.fname em{font-style:normal;font-size:11px;color:var(--faint);margin-left:6px}
-.tTable .op{text-align:right;white-space:nowrap}
-.st{flex:none;font-size:11px;font-weight:700;border-radius:4px;padding:2px 8px;white-space:nowrap;display:inline-block}
-.st.ok{background:#E7F4EC;color:#1E7A44}
-.st.err{background:#FBEAE8;color:#C63A30}
-.st.warn{background:#FDF0E6;color:#B25E00}
-.st.run{background:#EAF0FD;color:#3D5CE5}
-.st.wait{background:var(--gray);color:var(--muted)}
-.logBtn{display:inline-flex;align-items:center;gap:3px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:#fff;font:600 12px 'Noto Sans SC',sans-serif;color:var(--blue);cursor:pointer;transition:border-color .15s,background .15s}
-.logBtn:hover{border-color:var(--blue);background:#F5F7FF}
-.logBtn svg{transition:transform .15s}
-.logBtn:hover svg{transform:translateX(2px)}
+/* 选中行高亮（日志抽屉打开时对应任务） */
+:deep(.sel-row td){background:#F5F7FF !important}
 
-/* ===== 右侧导入日志抽屉 ===== */
-.lOverlay{position:fixed;top:60px;right:0;bottom:0;left:0;z-index:81;background:rgba(23,26,33,.25);animation:fadein .18s both}
-.lPanel{
-  position:fixed;top:60px;right:0;bottom:0;z-index:82;width:min(420px,94vw);
-  background:#fff;box-shadow:-12px 0 40px rgba(23,26,33,.18);
-  display:flex;flex-direction:column;padding:20px 20px 14px;box-sizing:border-box;
-  animation:right .3s var(--ease) both;overflow-y:auto;
-}
-@keyframes right{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
-.lHead{display:flex;align-items:flex-start;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line2)}
-.lTitle{flex:1;min-width:0}
-.lTitle h2{margin:0;font-size:16px;font-weight:800}
-.lTitle p{margin:5px 0 0;font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.lMeta{display:flex;gap:14px;margin-top:10px;font-size:11px;color:var(--faint)}
-.lBody{margin-top:6px}
-.logRow{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line2)}
+/* 右侧日志抽屉 */
+.lMeta{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.lMeta span{font-size:11px;color:var(--faint)}
+.logRow{display:flex;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line2);align-items:flex-start}
+.logRow :deep(.n-tag){flex:none;margin-top:1px}
 .fbody{flex:1;min-width:0}
 .fbody b{display:block;font-size:12.5px;font-weight:600;color:var(--ink);word-break:break-all}
 .fbody span{display:block;margin-top:3px;font-size:11.5px;line-height:1.6;color:var(--muted);word-break:break-all}
-.tid{margin:12px 0 0;font-size:11px;color:var(--faint)}
+.tid{margin:14px 0 0;font-size:11px;color:var(--faint)}
 .tid code{font-size:11px;color:var(--ink2);background:var(--gray);border-radius:5px;padding:1px 6px;word-break:break-all}
 </style>

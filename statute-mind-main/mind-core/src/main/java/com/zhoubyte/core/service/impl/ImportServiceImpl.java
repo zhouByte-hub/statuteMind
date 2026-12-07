@@ -1,10 +1,13 @@
 package com.zhoubyte.core.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.core.common.RedisConstant;
 import com.zhoubyte.core.model.dto.ImportTaskStatus;
 import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
+import com.zhoubyte.core.model.request.ImportTaskQuery;
 import com.zhoubyte.core.model.response.FileMergeResponse;
 import com.zhoubyte.core.model.response.ImportTaskResponse;
 import com.zhoubyte.core.model.response.ImportTaskStatusResponse;
@@ -79,8 +82,6 @@ public class ImportServiceImpl implements ImportService {
             put(RedisConstant.IMPORT_TASK_MESSAGE_BODY_TASK_ID, taskEntity.getTaskId());
         }};
         MapRecord<String, String, String> message = MapRecord.create(RedisConstant.IMPORT_STREAM_KEY, messageBody);
-        // Stream 消息体是已序列化的 JSON 文本，必须走 String 序列化器写入；
-        // 用 redisTemplate（JSON 序列化器）会把字符串再编码一层引号，导致消费端反序列化失败
         RecordId recordId = redisTemplate.opsForStream().add(message);
         return new ImportTaskResponse(taskEntity.getTaskId(), recordId.getValue());
     }
@@ -213,63 +214,10 @@ public class ImportServiceImpl implements ImportService {
             return new UploadTaskProgress(uploadId, null, 0, List.of(), 100);
         }
         Path tempChunkPath = Path.of(importProperties.getUploadTempPath(), TEMP_CHUNK_PATH, uploadId);
-        UploadMeta uploadMeta = objectMapper.readValue(Files.readString(tempChunkPath.resolve("meat.json")), UploadMeta.class);
+        UploadMeta uploadMeta = objectMapper.readValue(Files.readString(tempChunkPath.resolve("meta.json")), UploadMeta.class);
         List<String> uploadedChunkList = this.uploadedChunkList(tempChunkPath);
-        int progress = (uploadedChunkList.size() / uploadMeta.getTotalChunk()) * 100;
+        int progress = (int) (uploadedChunkList.size() * 100.0 / uploadMeta.getTotalChunk());;
         return new UploadTaskProgress(uploadId, uploadMeta.getFilename(), uploadMeta.getTotalChunk(), uploadedChunkList, progress);
-    }
-
-    @Override
-    public ImportTaskStatusResponse importTaskStatus(String taskId) {
-        if(StringUtils.isEmpty(taskId)) {
-            throw new IllegalArgumentException("taskId 不能为空");
-        }
-        ImportTaskEntity taskEntity = importTaskMapper.selectById(taskId);
-        if(taskEntity == null) {
-            throw new IllegalArgumentException("导入任务不存在");
-        }
-        return new ImportTaskStatusResponse(
-                taskEntity.getTaskId(),
-                taskEntity.getTaskStatus() == null ? null : taskEntity.getTaskStatus().name(),
-                taskEntity.getFailedCount(),
-                taskEntity.getMsg(),
-                taskEntity.getUpdateTime() == null ? null : taskEntity.getUpdateTime().toString()
-        );
-    }
-
-    @Override
-    public List<ImportTaskLogResponse> importTaskLogs(int limit) {
-        int safeLimit = Math.clamp(limit, 1, 200);
-        LambdaQueryWrapper<ImportTaskEntity> queryWrapper = new LambdaQueryWrapper<ImportTaskEntity>()
-                .orderByDesc(ImportTaskEntity::getCreateTIme)
-                .last("LIMIT " + safeLimit);
-        return importTaskMapper.selectList(queryWrapper).stream()
-                .map(entity -> new ImportTaskLogResponse(
-                        entity.getTaskId(),
-                        entity.getTaskStatus() == null ? null : entity.getTaskStatus().name(),
-                        entity.getFailedCount(),
-                        this.parseFilenames(entity.getUploadFilesJson()),
-                        entity.getMsg(),
-                        entity.getCreateTIme() == null ? null : entity.getCreateTIme().toString(),
-                        entity.getUpdateTime() == null ? null : entity.getUpdateTime().toString()
-                )).toList();
-    }
-
-    /** 从任务存档的文件列表 JSON 中提取文件名，解析失败降级为空列表 */
-    private List<String> parseFilenames(String uploadFilesJson) {
-        if(StringUtils.isEmpty(uploadFilesJson)) {
-            return List.of();
-        }
-        try{
-            return objectMapper.readValue(uploadFilesJson, new TypeReference<List<UploadState>>() {})
-                    .stream()
-                    .map(UploadState::getFilename)
-                    .filter(Objects::nonNull)
-                    .toList();
-        }catch (Exception e) {
-            log.warn("导入任务文件列表 JSON 解析失败：{}", e.getMessage());
-            return List.of();
-        }
     }
 
 
@@ -310,5 +258,16 @@ public class ImportServiceImpl implements ImportService {
             log.warn("递归删除失败：{}", path, e);
             return false;
         }
+    }
+
+
+    @Override
+    public Page<ImportTaskEntity> importTaskList(ImportTaskQuery taskQuery) {
+        int page = Math.max(0, taskQuery.getPage());
+        int size = Math.max(10, taskQuery.getSize());
+        LambdaQueryWrapper<ImportTaskEntity> wrapper = Wrappers.<ImportTaskEntity>lambdaQuery()
+                .eq(StringUtils.isNotEmpty(taskQuery.getStatus()), ImportTaskEntity::getTaskStatus, taskQuery.getStatus())
+                .like(StringUtils.isNotEmpty(taskQuery.getQuery()), ImportTaskEntity::getUploadFilesJson, taskQuery.getQuery());
+        return importTaskMapper.selectPage(new Page<>(page, size), wrapper);
     }
 }

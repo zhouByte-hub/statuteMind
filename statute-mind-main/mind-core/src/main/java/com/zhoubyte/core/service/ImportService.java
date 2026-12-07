@@ -1,5 +1,8 @@
 package com.zhoubyte.core.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
+import com.zhoubyte.core.model.request.ImportTaskQuery;
 import com.zhoubyte.core.model.response.FileMergeResponse;
 import com.zhoubyte.core.model.response.ImportTaskResponse;
 import com.zhoubyte.core.model.response.ImportTaskStatusResponse;
@@ -40,13 +43,6 @@ public interface ImportService {
      */
     UploadTaskProgress uploadTaskProgress(String uploadId) throws IOException;
 
-    /**
-     * 查询导入任务解析状态
-     */
-    ImportTaskStatusResponse importTaskStatus(String taskId);
 
-    /**
-     * 导入任务台账：最近任务列表（按创建时间倒序）
-     */
-    List<ImportTaskLogResponse> importTaskLogs(int limit);
+    Page<ImportTaskEntity> importTaskList(ImportTaskQuery taskQuery);
 }
