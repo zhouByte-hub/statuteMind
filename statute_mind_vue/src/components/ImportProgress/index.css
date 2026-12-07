@@ -1,0 +1,33 @@
+.impBubble{
+  position:fixed;top:72px;right:20px;z-index:70;
+  display:flex;align-items:flex-start;gap:10px;width:min(300px, calc(100vw - 40px));
+  padding:12px 14px;border-radius:14px;background:#fff;text-align:left;
+  border:1px solid var(--line);box-shadow:0 10px 32px rgba(23,26,33,.16);
+  animation:impDrop .35s var(--ease) both;transition:border-color .2s,box-shadow .2s;
+}
+.impBubble:hover{box-shadow:0 14px 36px rgba(23,26,33,.2)}
+.impBubble.run{border-color:#B9C7F5}
+.impBubble.ok{border-color:#BFDFCB}
+.impBubble.err{border-color:#F1B9B4}
+@keyframes impDrop{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
+.bIco{flex:none;width:26px;height:26px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;color:#fff}
+.impBubble.run .bIco{background:var(--blue)}
+.impBubble.ok .bIco{background:#1E7B4F}
+.impBubble.err .bIco{background:#D93025}
+/* 进行中旋转指示 */
+.spin{width:12px;height:12px;border-radius:99px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;display:inline-block;animation:impSpin .8s linear infinite}
+@keyframes impSpin{to{transform:rotate(360deg)}}
+.bBody{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.bBody b{font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bBody b em{font-style:normal;font-weight:400;font-size:11.5px;color:var(--faint)}
+.bBody>span{font-size:11.5px;color:var(--muted);line-height:1.5}
+/* 右下角查看解析日志入口 */
+.bFoot{display:flex;justify-content:flex-end;margin-top:3px}
+.bLog{display:inline-flex;align-items:center;gap:3px;border:0;background:none;padding:0;font:600 11.5px 'Noto Sans SC',sans-serif;color:var(--blue);cursor:pointer}
+.bLog:hover{color:var(--blue-h);text-decoration:underline}
+.bLog svg{transition:transform .15s}
+.bLog:hover svg{transform:translateX(2px)}
+.bBar{height:4px;border-radius:99px;background:var(--gray);overflow:hidden;margin-top:2px}
+.bBar em{display:block;height:100%;background:var(--blue);transition:width .18s linear}
+.bClose{flex:none;width:22px;height:22px;border:0;border-radius:99px;background:var(--gray);color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;transition:background .15s}
+.bClose:hover{background:#E3E7EF;color:var(--ink2)}

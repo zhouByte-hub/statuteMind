@@ -138,7 +138,8 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     redisTemplate.opsForStream().add(MapRecord.create(RedisConstant.SYNC_STREAM_KEY, body));
                 } catch (Exception e) {
                     failed.put(uploadState.getFilename(), e.getMessage());
-                    log.error("{}分块失败，{}", uploadState.getKey(), e.getMessage());
+                    // 打印完整堆栈，便于定位真实抛出点
+                    log.error("{}分块失败", uploadState.getKey(), e);
                 }
             }, fileImportExecutor);
             futureList.add(futureItem);

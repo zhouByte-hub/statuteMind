@@ -1,0 +1,9 @@
+/* PPT 推拉式滑动：新旧两页同时位移（旧页滑出、新页同步滑入），连贯无空档 */
+.slide-next-enter-active,.slide-next-leave-active,
+.slide-prev-enter-active,.slide-prev-leave-active{transition:transform .42s cubic-bezier(.45,.05,.25,1);will-change:transform}
+.slide-next-enter-from{transform:translateX(100%)}
+.slide-next-leave-to{transform:translateX(-100%)}
+.slide-prev-enter-from{transform:translateX(-100%)}
+.slide-prev-leave-to{transform:translateX(100%)}
+/* 离场页脱离文档流并铺满 main，与新页并排滑动 */
+.slide-next-leave-active,.slide-prev-leave-active{position:absolute;top:0;left:0;right:0}

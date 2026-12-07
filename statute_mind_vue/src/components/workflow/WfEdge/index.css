@@ -1,0 +1,17 @@
+.wf-edge{stroke:#A9B1BE;stroke-width:1.8;transition:stroke .3s}
+.wf-edge.done{stroke:var(--blue)}
+.wf-edge.active{
+  stroke:var(--blue);stroke-width:2.2;
+  stroke-dasharray:7 5;
+  animation:wfFlow .45s linear infinite;
+}
+@keyframes wfFlow{to{stroke-dashoffset:-12}}
+
+.edel{
+  position:absolute;z-index:1;width:20px;height:20px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  background:#fff;border:1px solid var(--line);color:var(--red);
+  cursor:pointer;box-shadow:var(--shadow);pointer-events:all;
+}
+.edel svg{width:10px;height:10px}
+.edel:hover{border-color:var(--red)}

@@ -58,7 +58,7 @@ public class DocumentParseContext {
         }
         Map<String, List<DocumentParseStep>> documentParseRecord = parseStepContext.get();
         if(documentParseRecord == null || !documentParseRecord.containsKey(documentName)) {
-            throw new IllegalArgumentException(documentName + "文件的上下文未初始化");
+            return this.initParseStep(documentName, stepName);
         }
         DocumentParseStep parentStepNode = this.findParentStepNode(documentParseRecord.get(documentName), parentStepId);
         if(parentStepNode == null) {
@@ -101,7 +101,7 @@ public class DocumentParseContext {
         }
         Map<String, List<DocumentParseStep>> documentParseRecord = parseStepContext.get();
         if(documentParseRecord == null || !documentParseRecord.containsKey(documentName)) {
-            throw new IllegalArgumentException(documentName + "文件的上下文未初始化");
+            return this.initParseStep(documentName, stepName);
         }
         DocumentParseStep documentParseStep = new DocumentParseStep(stepName);
         List<DocumentParseStep> topSteps = documentParseRecord.get(documentName);

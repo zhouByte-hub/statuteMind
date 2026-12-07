@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import App from './App.vue'
+import App from './App/index.vue'
 import router from './router'
 import { initMonitor } from '@/monitor/metrics'
 import './styles/main.css'

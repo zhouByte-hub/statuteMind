@@ -1,0 +1,50 @@
+.vflow{display:flex;flex-direction:column;height:calc(100dvh - 60px);min-height:520px;animation:fadein .25s both}
+
+/* 工具栏 */
+.toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;height:52px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line)}
+.left{display:flex;align-items:center;gap:9px;min-width:0}
+.fname{border:1px solid transparent;border-radius:8px;padding:5px 9px;font:700 14.5px/1.4 inherit;color:var(--ink);background:none;min-width:0;width:280px;transition:border-color .15s,background .15s}
+.fname:hover{background:var(--gray)}
+.fname:focus{outline:none;border-color:var(--blue);background:#fff}
+.saved{font-size:11.5px;color:#1E7B4F}
+.back{display:inline-flex;align-items:center;gap:6px;flex:none;border:0;background:none;padding:5px 8px;border-radius:8px;font:600 13px/1 inherit;color:var(--muted);cursor:pointer;transition:background .15s,color .15s}
+.back svg{width:14px;height:14px}
+.back:hover{background:var(--gray);color:var(--blue)}
+.tsep{flex:none;width:1px;height:20px;background:var(--line2);margin:0 2px}
+.right{display:flex;align-items:center;gap:9px;flex:none}
+.run svg{margin-right:2px}
+
+/* 画布区 */
+.canvasWrap{flex:1;display:flex;min-height:0;position:relative;background:#F7F8FA}
+.flowArea{flex:1;position:relative;min-width:0}
+.cflow{width:100%;height:100%}
+.cflow :deep(.vue-flow__pane){cursor:default}
+.cflow :deep(.vue-flow__handle){width:9px;height:9px;background:#AEB5C2;border:2px solid #fff}
+.cflow :deep(.vue-flow__handle:hover){background:var(--blue)}
+.cflow :deep(.vue-flow__node){cursor:grab}
+.cflow :deep(.vue-flow__node.dragging){cursor:grabbing}
+.cflow :deep(.vue-flow__edge){cursor:pointer}
+.cflow :deep(.vue-flow__edge:hover .wf-edge){stroke:#6B7688}
+.cflow :deep(.vue-flow__edge.selected .wf-edge){stroke:var(--blue)}
+.cflow :deep(.vue-flow__controls){box-shadow:var(--shadow);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.cflow :deep(.vue-flow__controls-button){background:#fff;border-bottom:1px solid var(--line2);color:var(--ink2)}
+.cflow :deep(.vue-flow__controls-button:hover){background:#F5F7FF}
+.cflow :deep(.vue-flow__controls-button svg){fill:currentColor}
+
+/* 空画布引导 */
+.emptyGuide{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;pointer-events:none}
+.emptyGuide b{font-size:15.5px;color:var(--ink)}
+.emptyGuide p{font-size:13px;color:var(--muted);max-width:340px;line-height:1.8}
+.emptyGuide .mini{pointer-events:auto}
+
+/* 移动端 */
+.mobileTip{display:none;position:absolute;top:10px;left:50%;transform:translateX(-50%);font-size:11px;color:var(--faint);background:rgba(255,255,255,.9);border:1px solid var(--line);border-radius:999px;padding:3px 12px;pointer-events:none;white-space:nowrap}
+.fade-enter-active,.fade-leave-active{transition:opacity .4s}
+.fade-enter-from,.fade-leave-to{opacity:0}
+
+@media (max-width:760px){
+  .mobileTip{display:block}
+  .fname{width:110px;font-size:13px}
+  .canvasWrap > aside:first-child{display:none}
+  .toolbar{padding:0 10px;gap:8px}
+}

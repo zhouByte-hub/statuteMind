@@ -1,0 +1,7 @@
+.lrow{padding:16px 2px;border-bottom:1px solid var(--line2);animation:rise .45s var(--ease) both;animation-delay:calc(var(--i)*35ms)}
+.lrow.flash{animation:flashbg 1.2s var(--ease)}
+.lt{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.lt b{font-size:15.5px;font-weight:700}
+.subj{font-size:12.5px;color:var(--muted)}
+.q{margin-top:8px;font-size:13.5px;line-height:1.9;color:var(--ink2)}
+.ract{display:flex;gap:8px;margin-top:9px}

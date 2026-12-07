@@ -1,8 +1,10 @@
 package com.zhoubyte.core.config.redis;
 
 import com.zhoubyte.core.common.RedisConstant;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.stream.Consumer;
 import org.springframework.data.redis.connection.stream.MapRecord;
@@ -17,6 +19,7 @@ import java.time.Duration;
 import java.util.Map;
 
 @Configuration
+@Slf4j
 public class RedisConfig {
 
     @Bean
@@ -91,8 +94,21 @@ public class RedisConfig {
                 .pollTimeout(Duration.ofSeconds(5))
                 .batchSize(1)
                 .serializer(new StringRedisSerializer())
+                .errorHandler(this::handlePollError)
                 .build();
        return StreamMessageListenerContainer.create(factory, containerOptions);
+    }
+
+    /* 应用关闭时 Lettuce 连接工厂先销毁，轮询线程挂起的阻塞读会以「连接关闭」异常收尾，
+     * 属正常退出；仅对这类异常降级为 INFO，其余仍按 ERROR 打印完整堆栈。 */
+    private void handlePollError(Throwable t) {
+        Throwable root = NestedExceptionUtils.getMostSpecificCause(t);
+        String msg = String.valueOf(root.getMessage()).toLowerCase();
+        if(msg.contains("closed") || msg.contains("interrupt") || msg.contains("shut down") || msg.contains("shutdown")) {
+            log.info("Redis Stream 监听随应用关闭退出：{}", root.getMessage());
+            return;
+        }
+        log.error("Redis Stream 监听异常", t);
     }
 
 }

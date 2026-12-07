@@ -1,0 +1,13 @@
+.top{position:sticky;top:0;z-index:100;flex:none;height:60px;display:flex;align-items:center;gap:28px;padding:0 28px;border-bottom:1px solid var(--line2);background:#fff}
+.brand{display:inline-flex;align-items:center;gap:8px;text-decoration:none;color:var(--ink);font-weight:900;font-size:19px;white-space:nowrap}
+.brand em{color:var(--blue);font-style:normal}
+nav{display:flex;gap:26px}
+nav a{font-size:14px;color:var(--ink2);text-decoration:none;padding:19px 2px 17px;border-bottom:2px solid transparent;transition:color .2s,border-color .2s;white-space:nowrap}
+nav a:hover{color:var(--blue)}
+nav a.on{color:var(--blue);font-weight:700;border-color:var(--blue)}
+@media (max-width:760px){
+  .top{padding:0 14px;gap:14px;overflow-x:auto;scrollbar-width:none}
+  .top::-webkit-scrollbar{display:none}
+  nav{gap:14px}
+  nav a{padding:19px 0 17px;font-size:13px}
+}

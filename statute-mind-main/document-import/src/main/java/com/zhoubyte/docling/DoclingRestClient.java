@@ -42,7 +42,7 @@ public class DoclingRestClient {
                 .timeout(Duration.ofSeconds(doclingConfig.getRequestTimeout()))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(requestBody));
-        if(!headers.isEmpty()) {
+        if(headers != null && !headers.isEmpty()) {
             headers.forEach(postBuilder::header);
         }
 

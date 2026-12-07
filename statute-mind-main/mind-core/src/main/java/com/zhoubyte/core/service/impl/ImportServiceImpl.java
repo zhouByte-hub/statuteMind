@@ -187,7 +187,7 @@ public class ImportServiceImpl implements ImportService {
                 }
                 // 将合并的文件进行MD5校验
                 if(!DigestUtils.md5DigestAsHex(Files.readAllBytes(mergedFilePath)).equals(uploadMeta.getMd5())) {
-                    this.deleteRecursivePath(mergedFilePath);
+                    this.deleteRecursivePath(mergePath);
                     throw new RuntimeException("合并后文件MD5值校验不一致");
                 }
                 this.deleteRecursivePath(chunkFilePath); // 清理分片目录
@@ -245,7 +245,8 @@ public class ImportServiceImpl implements ImportService {
         if(!Files.exists(path)) {
             return true;
         }
-        try(Stream<Path> walk = Files.walk(path)) {
+        // walk 是前序遍历（父目录先于子项），必须倒序后最深子项先删。
+        try(Stream<Path> walk = Files.walk(path).sorted(Comparator.reverseOrder())) {
             return walk.allMatch(item -> {
                 try{
                     return Files.deleteIfExists(item);

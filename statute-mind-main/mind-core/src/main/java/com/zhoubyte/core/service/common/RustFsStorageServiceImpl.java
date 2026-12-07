@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
 
 @Service
@@ -43,12 +44,12 @@ public class RustFsStorageServiceImpl implements FileStorageService {
         fileName = UUID.randomUUID().toString().replace("-", "");
         Path path = Path.of(OBJECT_PREFIX, extension, fileName + "." + extension);
         // 上传
-        String key = path.toAbsolutePath().toString();
+        String key = path.getFileName().toString();
         s3Client.putObject(request -> request
                 .bucket(rustFsConfig.getBucketName())
                 .key(key), RequestBody.fromBytes(data));
         Path uploadFilePath = Path.of(rustFsConfig.getEndpoint(), rustFsConfig.getBucketName(), key);
-        return new UploadState(key, uploadFilePath.toAbsolutePath().toString(), fileName + "." + extension);
+        return new UploadState(key, uploadFilePath.toString(), fileName + "." + extension);
     }
 
     @Override
@@ -85,7 +86,8 @@ public class RustFsStorageServiceImpl implements FileStorageService {
         metadata.setContentLanguage(headObjectResponse.contentLanguage());
         metadata.setContentLength(headObjectResponse.contentLength());
         metadata.setContentType(headObjectResponse.contentType());
-        metadata.setLastModified(LocalDateTime.from(headObjectResponse.lastModified()));
+        // S3 SDK 返回 Instant（UTC），需指定时区转 LocalDateTime，不能直接 LocalDateTime.from(instant)
+        metadata.setLastModified(LocalDateTime.ofInstant(headObjectResponse.lastModified(), ZoneId.systemDefault()));
         metadata.setMetadata(headObjectResponse.metadata());
         return metadata;
     }

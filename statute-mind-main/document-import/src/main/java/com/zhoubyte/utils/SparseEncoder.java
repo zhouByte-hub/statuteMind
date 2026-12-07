@@ -35,8 +35,14 @@ public class SparseEncoder {
             // total：词库中所有的chunk数量，df：包含指定词的chunk数量
             long df = sparseEncoderFunction.includeChunkTotal(entry.getKey());
             Double idf = Math.log((double) (sparseEncoderFunction.chunkTotal() + 1) / (df + 1)) + 1.0;
-            sparse.put(entry.getKey(), entry.getValue() * idf);
+            // ES rank_features 特征名不允许含点（点被解析为嵌套路径），统一替换为下划线；同 key 合并累加避免权重丢失
+            sparse.merge(safeFeatureName(entry.getKey()), entry.getValue() * idf, Double::sum);
         }
         return sparse;
+    }
+
+    /** rank_features 特征名清洗：点号替换为下划线（索引与查询共用本编码器，两侧保持一致） */
+    private static String safeFeatureName(String term) {
+        return term.replace('.', '_');
     }
 }
