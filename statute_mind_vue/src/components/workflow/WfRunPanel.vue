@@ -2,7 +2,7 @@
 /** 底部运行追踪面板：运行输入 → 执行 → 节点日志（输入/输出 JSON 可展开）+ 回复流式预览 */
 import { reactive, ref, watch } from 'vue'
 
-const props = defineProps({
+defineProps({
   open: Boolean,
   running: Boolean,
   error: { type: String, default: '' },

@@ -19,7 +19,7 @@ import WfConfigDrawer from '@/components/workflow/WfConfigDrawer.vue'
 import WfRunPanel from '@/components/workflow/WfRunPanel.vue'
 import { NODE_TYPES, createNode } from '@/workflow/registry'
 import { runFlow } from '@/workflow/executor'
-import { loadStore, saveFlow, addFlow, removeFlow, setActive, touchRun } from '@/workflow/storage'
+import { loadStore, saveFlow, setActive, touchRun } from '@/workflow/storage'
 import { beginTask, countNode, recordLlm } from '@/monitor/metrics'
 
 const allTypes = Object.keys(NODE_TYPES)
@@ -41,49 +41,6 @@ const nodes = ref(current.value.nodes)
 const edges = ref(current.value.edges.map(e => ({
   data: {}, markerEnd: MarkerType.ArrowClosed, type: 'wf', ...e
 })))
-
-/** 把当前流程内容刷入画布（切换/新建/删除当前流程后调用） */
-function applyCurrent(){
-  flowName.value = current.value.name
-  nodes.value = current.value.nodes
-  edges.value = current.value.edges.map(e => ({
-    data: {}, markerEnd: MarkerType.ArrowClosed, type: 'wf', ...e
-  }))
-  selectedId.value = null
-  selectedEdgeId.value = null
-  showRun.value = false
-  Object.keys(runInput).forEach(k => { delete runInput[k] })
-  nextTick(() => fitView({ padding: 0.18, maxZoom: 1.1 }))
-}
-
-const showFlows = ref(false)
-
-function switchFlow(id){
-  showFlows.value = false
-  if(id === store.activeId) return
-  abortCtl?.abort()
-  setActive(id)
-  router.replace({ name: 'workflow-edit', params: { id } })
-  applyCurrent()
-}
-
-function onAddFlow(){
-  abortCtl?.abort()
-  const f = addFlow()
-  router.replace({ name: 'workflow-edit', params: { id: f.id } })
-  applyCurrent()
-  showFlows.value = false
-}
-
-function onDeleteFlow(id){
-  const wasActive = id === store.activeId
-  if(wasActive) abortCtl?.abort()
-  removeFlow(id)
-  if(wasActive){
-    router.replace({ name: 'workflow-edit', params: { id: store.activeId } })
-    applyCurrent()
-  }
-}
 
 /** 返回工作流首页（卡片网格） */
 function backHome(){ router.push({ name: 'workflow' }) }
@@ -152,16 +109,12 @@ function onCanvasKey(e){
   else if(selectedEdgeId.value){ e.preventDefault(); removeEdge(selectedEdgeId.value) }
 }
 
-function closeFlowMenu(){ showFlows.value = false }
-
 onMounted(() => {
   window.addEventListener('keydown', onCanvasKey)
-  document.addEventListener('click', closeFlowMenu)
   nextTick(() => fitView({ padding: 0.18, maxZoom: 1.1 }))
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onCanvasKey)
-  document.removeEventListener('click', closeFlowMenu)
 })
 
 function onConnect(conn){
@@ -365,7 +318,6 @@ function stopRun(){ abortCtl?.abort() }
 /* 工具栏 */
 .toolbar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;height:52px;padding:0 16px;background:#fff;border-bottom:1px solid var(--line)}
 .left{display:flex;align-items:center;gap:9px;min-width:0}
-.ticon{flex:none;color:var(--blue)}
 .fname{border:1px solid transparent;border-radius:8px;padding:5px 9px;font:700 14.5px/1.4 inherit;color:var(--ink);background:none;min-width:0;width:280px;transition:border-color .15s,background .15s}
 .fname:hover{background:var(--gray)}
 .fname:focus{outline:none;border-color:var(--blue);background:#fff}
@@ -376,27 +328,6 @@ function stopRun(){ abortCtl?.abort() }
 .tsep{flex:none;width:1px;height:20px;background:var(--line2);margin:0 2px}
 .right{display:flex;align-items:center;gap:9px;flex:none}
 .run svg{margin-right:2px}
-
-/* 流程切换下拉 */
-.flowSel{position:relative;flex:none}
-.fsBtn{display:inline-flex;align-items:center;gap:5px;max-width:180px;border:1px solid var(--line);border-radius:8px;padding:5.5px 9px;background:#fff;font:600 13px/1.3 inherit;color:var(--ink);cursor:pointer;transition:border-color .15s}
-.fsBtn:hover{border-color:var(--blue)}
-.fsBtn svg{flex:none;width:12px;height:12px;color:var(--faint)}
-.fsName{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fsMenu{position:absolute;top:calc(100% + 6px);left:0;z-index:60;width:250px;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 32px rgba(31,41,72,.14);padding:8px;animation:fadein .15s both}
-.fsHead{font-size:11px;color:var(--faint);padding:3px 8px 7px}
-.fsList{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:2px}
-.fsItem{display:flex;align-items:center;gap:8px;width:100%;border:0;border-radius:8px;padding:8px 9px;background:none;cursor:pointer;text-align:left;transition:background .12s}
-.fsItem:hover{background:var(--gray)}
-.fsItem.on{background:#F0F3FE}
-.fsItem b{flex:1;min-width:0;font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fsItem.on b{color:var(--blue)}
-.fsItem span{flex:none;font-size:11px;color:var(--faint)}
-.fsDel{flex:none;display:inline-flex;width:20px;height:20px;border-radius:6px;align-items:center;justify-content:center;color:var(--faint);cursor:pointer;transition:color .12s,background .12s}
-.fsDel svg{width:10px;height:10px}
-.fsDel:hover{color:var(--red);background:#FDEEED}
-.fsNew{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:6px;border:1px dashed var(--line);border-radius:8px;padding:8px;font:600 12.5px/1 inherit;color:var(--blue);background:none;cursor:pointer;transition:border-color .15s,background .15s}
-.fsNew:hover{border-color:var(--blue);background:#F5F8FF}
 
 /* 画布区 */
 .canvasWrap{flex:1;display:flex;min-height:0;position:relative;background:#F7F8FA}
@@ -428,7 +359,6 @@ function stopRun(){ abortCtl?.abort() }
 
 @media (max-width:760px){
   .mobileTip{display:block}
-  .fsBtn{max-width:110px}
   .fname{width:110px;font-size:13px}
   .canvasWrap > aside:first-child{display:none}
   .toolbar{padding:0 10px;gap:8px}

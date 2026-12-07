@@ -21,8 +21,6 @@ export const store = reactive({
   history: loadLS(LS_HIST, []),
   /** 收藏的法条 id（localStorage 持久化，新在前） */
   favs: loadLS(LS_FAV, []),
-  /** 顶栏徽标展示的内置法条数 */
-  statuteCount: 1286,
   /** 模拟导入的条目 */
   uploaded: UPLOADED,
   /** 知识库当前分类筛选 */
@@ -51,9 +49,6 @@ export const store = reactive({
     return on
   },
   isFav(id){ return this.favs.includes(id) },
-  applyUpload(){
-    this.statuteCount += 2
-  },
   setFilter(c){
     this.catFilter = c
   },

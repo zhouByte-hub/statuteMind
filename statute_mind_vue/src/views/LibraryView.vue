@@ -199,7 +199,6 @@ async function runUpload(file){
     job.taskId = r.taskId
     job.phase = 'done'
     job.txt = `导入成功，解析任务已创建（${String(r.taskId).slice(0, 8)}…），解析入库为异步流程，解析日志可在监控页任务台账查看`
-    store.applyUpload()
     if(store.catFilter !== '全部' && store.catFilter !== '导入') store.setFilter('全部')
     store.uploaded.forEach(u => flashRow(u.id))
     end('success', '导入任务已创建')

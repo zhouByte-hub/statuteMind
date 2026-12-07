@@ -3,18 +3,23 @@
  * 工作流首页：左侧行式流程列表（右上角新建按钮），右侧动态与推理观测。
  * 不设页内标题与分类筛选（顶部导航已表明页面语境）；右栏只放时间维度的
  * 动态事件与运行指标，与行内静态信息零重复。≤1200px 隐藏右栏，≤760px 行简化。
+ * 视觉层基于 Naive UI：NButton / NPopconfirm / NTimeline / NTag / NEmpty / NMessage。
  */
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { NButton, NTag, NPopconfirm, NEmpty, NTimeline, NTimelineItem, useMessage } from 'naive-ui'
 import { NODE_TYPES } from '@/workflow/registry'
 import { loadStore, addFlow, removeFlow, setActive } from '@/workflow/storage'
 import { monitor } from '@/monitor/metrics'
 
 const router = useRouter()
+const message = useMessage()
 const store = loadStore()
 
-/** 行式列表：按最近编辑倒序 */
-const flows = computed(() => [...store.flows].sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)))
+/** 行式列表：按最近编辑倒序；预渲染一次 SVG 缩略图，模板直接取用 */
+const flows = computed(() => [...store.flows]
+  .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+  .map(f => ({ ...f, pv: preview(f) })))
 
 /** 右栏最近动态：全部流程的编辑事件（运行明细单独进「运行记录」卡，避免同源重复） */
 const events = computed(() => store.flows
@@ -36,6 +41,10 @@ const llmStats = computed(() => {
   return { calls: L.calls, ttft: avg(L.ttft), speed: avg(L.speed), outLen: avg(L.outLen) }
 })
 
+/** 运行状态 → NTag 类型与文案 */
+const RUN_TYPE = { success: 'success', failed: 'error', skipped: 'default' }
+const RUN_TXT = { success: '成功', failed: '失败', skipped: '跳过' }
+
 /** 行内链路摘要：前 5 个节点名用 → 连接 */
 function chain(f){
   const names = f.nodes.map(n => n.data?.name || NODE_TYPES[n.type]?.label || '?')
@@ -52,9 +61,10 @@ function onAdd(){
   router.push({ name: 'workflow-edit', params: { id: f.id } })
 }
 
-function onDelete(flow, ev){
-  ev.stopPropagation()
-  removeFlow(flow.id)
+/** 删除流程（NPopconfirm 确认后回调） */
+function doDelete(f){
+  removeFlow(f.id)
+  message.success(`已删除流程「${f.name}」`)
 }
 
 /** 相对时间 */
@@ -125,28 +135,29 @@ function preview(flow){
 
     <div class="main">
       <div class="mnew">
-        <button class="new" @click="onAdd">
-          <i class="ic"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>
+        <NButton class="new" type="primary" @click="onAdd">
+          <template #icon>
+            <i class="ic"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>
+          </template>
           新建流程
-        </button>
+        </NButton>
       </div>
       <div class="rows">
-        <div v-if="!flows.length" class="empty">
-          还没有流程，点右上「新建流程」开始编排
-        </div>
+        <NEmpty v-if="!flows.length" class="empty" description="还没有流程，点右上「新建流程」开始编排" />
         <article
-          v-for="f in flows" :key="f.id"
+          v-for="(f, i) in flows" :key="f.id"
           class="row" tabindex="0" role="button"
+          :style="{ '--i': i }"
           :aria-label="`打开流程 ${f.name}`"
           @click="open(f.id)" @keydown.enter="open(f.id)"
         >
           <div class="rthumb" aria-hidden="true">
-            <svg v-if="preview(f)" class="pv" :viewBox="preview(f).viewBox" preserveAspectRatio="xMidYMid meet">
+            <svg v-if="f.pv" class="pv" :viewBox="f.pv.viewBox" preserveAspectRatio="xMidYMid meet">
               <path
-                v-for="(d, i) in preview(f).lines" :key="i"
+                v-for="(d, j) in f.pv.lines" :key="j"
                 :d="d" fill="none" stroke="#C6CCDA" stroke-width="7" stroke-linecap="round"
               />
-              <g v-for="(r, i) in preview(f).rects" :key="'n' + i">
+              <g v-for="(r, j) in f.pv.rects" :key="'n' + j">
                 <rect :x="r.x" :y="r.y" :width="r.w" :height="r.h" rx="14" fill="#fff" :stroke="r.c" stroke-width="5" stroke-opacity=".55" />
                 <circle :cx="r.x + 32" :cy="r.y + r.h / 2" r="14" :fill="r.c" />
                 <text :x="r.x + 56" :y="r.y + r.h / 2 + 11" fill="#2A3346" font-size="28" font-weight="600">{{ r.label }}</text>
@@ -159,12 +170,21 @@ function preview(flow){
             <span class="rchain">{{ chain(f) || '尚无节点，进入编排添加' }}</span>
           </div>
           <div class="rmeta">
-            <span class="num-tab">{{ f.nodes.length }} 节点 · {{ f.edges.length }} 连线 · 编辑于{{ ago(f.updatedAt) || '未知' }}</span>
+            <span class="rtags">
+              <NTag size="tiny" round :bordered="false">{{ f.nodes.length }} 节点</NTag>
+              <NTag size="tiny" round :bordered="false">{{ f.edges.length }} 连线</NTag>
+            </span>
+            <span class="num-tab">编辑于{{ ago(f.updatedAt) || '未知' }}</span>
             <span class="num-tab">创建 {{ fmtDate(f.createdAt) }} · 上次运行 {{ f.lastRunAt ? ago(f.lastRunAt) : '未运行' }}</span>
           </div>
-          <button class="del" aria-label="删除流程" title="删除流程" @click="onDelete(f, $event)">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          </button>
+          <NPopconfirm @positive-click="doDelete(f)">
+            <template #trigger>
+              <button class="del" aria-label="删除流程" title="删除流程" @click.stop>
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+              </button>
+            </template>
+            删除「{{ f.name }}」后不可恢复，确定吗？
+          </NPopconfirm>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
         </article>
       </div>
@@ -173,21 +193,21 @@ function preview(flow){
     <!-- 右栏：顶部独立新建按钮 + 时间维度的动态与运行观测（与行内静态信息不重复） -->
     <aside class="panel" aria-label="工作流动态与运行观测">
       <div class="pnew">
-        <button class="new" @click="onAdd">
-          <i class="ic"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>
+        <NButton class="new" type="primary" block @click="onAdd">
+          <template #icon>
+            <i class="ic"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></i>
+          </template>
           新建流程
-        </button>
+        </NButton>
       </div>
       <div class="panelIn">
         <p class="psec">最近动态</p>
         <div v-if="events.length" class="evtl">
-          <div v-for="(e, i) in events" :key="i" class="evrow">
-            <i class="edit"></i>
-            <div class="evtxt">
-              <b>编辑了「{{ e.name }}」</b>
-              <span class="num-tab">{{ ago(e.at) }}</span>
-            </div>
-          </div>
+          <NTimeline>
+            <NTimelineItem v-for="(e, i) in events" :key="i" :time="ago(e.at)">
+              编辑了「{{ e.name }}」
+            </NTimelineItem>
+          </NTimeline>
         </div>
         <p v-else class="ecap">暂无动态，编辑流程后显示</p>
 
@@ -197,8 +217,9 @@ function preview(flow){
             <i :class="t.status"></i>
             <div class="rinfo">
               <b>{{ t.label }}</b>
-              <span class="num-tab">{{ ago(t.at) }} · {{ t.status === 'success' ? '成功' : t.status === 'failed' ? '失败' : '跳过' }}</span>
+              <span class="num-tab">{{ ago(t.at) }}</span>
             </div>
+            <NTag size="tiny" round :bordered="false" :type="RUN_TYPE[t.status] || 'default'">{{ RUN_TXT[t.status] || '跳过' }}</NTag>
             <em class="num-tab">{{ t.ms }} ms</em>
           </div>
         </div>
@@ -228,14 +249,12 @@ function preview(flow){
 .whome>.panel{grid-column:2;min-width:0}
 .mnew{display:none;justify-content:flex-end;margin-bottom:12px}
 
-/* 主按钮：右栏满宽、渐变底 + 声呐脉冲光环；hover 浮起 + 渐变位移 + 图标旋转 */
-.new{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;border:0;border-radius:11px;padding:12px 16px;background:linear-gradient(120deg,#3D5CE5,#5B82F5 55%,#6E9BFF);background-size:160% 100%;background-position:0 0;color:#fff;font:700 13.5px/1 'Noto Sans SC',sans-serif;letter-spacing:.02em;cursor:pointer;box-shadow:0 6px 16px rgba(61,92,229,.32),inset 0 1px 0 rgba(255,255,255,.22);transition:background-position .35s var(--ease),transform .18s,box-shadow .18s}
-.new:hover{background-position:100% 0;transform:translateY(-2px);box-shadow:0 10px 22px rgba(61,92,229,.4),inset 0 1px 0 rgba(255,255,255,.25)}
-.new:active{transform:translateY(0) scale(.985);box-shadow:0 4px 12px rgba(61,92,229,.3)}
-.new:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* 主按钮（NButton primary）：渐变底 + 声呐脉冲光环；hover 浮起 + 渐变位移 + 图标旋转 */
+.new.n-button{border:0;height:42px;padding:0 16px;border-radius:11px;background:linear-gradient(120deg,#3D5CE5,#5B82F5 55%,#6E9BFF);background-size:160% 100%;background-position:0 0;color:#fff;font-weight:700;letter-spacing:.02em;box-shadow:0 6px 16px rgba(61,92,229,.32),inset 0 1px 0 rgba(255,255,255,.22);transition:background-position .35s var(--ease),transform .18s,box-shadow .18s}
+.new.n-button:hover{background-position:100% 0;transform:translateY(-2px);box-shadow:0 10px 22px rgba(61,92,229,.4),inset 0 1px 0 rgba(255,255,255,.25)}
+.new.n-button:active{transform:translateY(0) scale(.985);box-shadow:0 4px 12px rgba(61,92,229,.3)}
 .ic{display:flex;width:20px;height:20px;border-radius:99px;background:rgba(255,255,255,.24);align-items:center;justify-content:center;transition:transform .3s var(--ease)}
 .new:hover .ic{transform:rotate(90deg) scale(1.06)}
-.mnew .new{width:auto}
 @keyframes sonar{
   0%{box-shadow:0 6px 16px rgba(61,92,229,.32),0 0 0 0 rgba(61,92,229,.30)}
   70%{box-shadow:0 6px 16px rgba(61,92,229,.32),0 0 0 9px rgba(61,92,229,0)}
@@ -247,19 +266,29 @@ function preview(flow){
 }
 
 .rows{display:flex;flex-direction:column;gap:10px}
-.empty{border:1.5px dashed var(--line);border-radius:14px;padding:44px 20px;text-align:center;font-size:13px;color:var(--muted)}
+.empty{border:1.5px dashed var(--line);border-radius:14px;padding:30px 20px;background:linear-gradient(180deg,#FAFBFD,#fff)}
 
-.row{position:relative;display:flex;align-items:center;gap:16px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px 12px 12px;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s;font:inherit;text-align:left;width:100%}
+/* 流程行：hover 左侧渐变指示条 + 缩略图微放大 + 箭头右移；入场交错浮现 */
+.row{position:relative;display:flex;align-items:center;gap:16px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px 14px 12px 14px;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s;font:inherit;text-align:left;width:100%}
+.row::before{content:"";position:absolute;left:0;top:16px;bottom:16px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(180deg,#3D5CE5,#6E9BFF);opacity:0;transform:scaleY(.4);transition:opacity .18s,transform .25s var(--ease)}
+.row:hover::before,.row:focus-visible::before{opacity:1;transform:scaleY(1)}
 .row:hover,.row:focus-visible{border-color:var(--blue);box-shadow:0 6px 18px rgba(61,92,229,.10);transform:translateY(-1px);outline:none}
+@media (prefers-reduced-motion:no-preference){
+  .row{animation:rise .4s var(--ease) both;animation-delay:calc(var(--i) * 45ms)}
+}
 .rthumb{flex:none;width:138px;height:78px;border-radius:8px;background:linear-gradient(180deg,#FAFBFD,#F2F4F9);border:1px solid var(--line);overflow:hidden;display:flex;align-items:center;justify-content:center}
-.rthumb .pv{width:100%;height:100%;padding:3px 5px;box-sizing:border-box}
+.rthumb .pv{width:100%;height:100%;padding:3px 5px;box-sizing:border-box;transition:transform .35s var(--ease)}
+.row:hover .pv{transform:scale(1.05)}
 .blank{font-size:11px;color:var(--faint)}
 .rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
 .rname{font-size:14.5px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rchain{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rmeta{flex:none;display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+.rmeta{flex:none;display:flex;flex-direction:column;gap:4px;align-items:flex-end}
+.rtags{display:flex;gap:4px}
+.rtags .n-tag{font-size:10.5px;padding:0 8px;font-weight:600}
 .rmeta span{font-size:11.5px;color:var(--faint);white-space:nowrap}
-.chev{flex:none;width:16px;height:16px;color:var(--faint)}
+.chev{flex:none;width:16px;height:16px;color:var(--faint);transition:transform .2s var(--ease),color .15s}
+.row:hover .chev{transform:translateX(3px);color:var(--blue)}
 .del{position:absolute;top:8px;right:30px;width:24px;height:24px;border-radius:7px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.95);border:1px solid var(--line);color:var(--faint);cursor:pointer;opacity:0;transition:opacity .15s,color .15s,border-color .15s}
 .row:hover .del,.row:focus-visible .del{opacity:1}
 .del:hover{color:var(--red);border-color:var(--red)}
@@ -271,31 +300,26 @@ function preview(flow){
 .psec{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px;font-weight:700;color:var(--faint);letter-spacing:.04em}
 .psec::before{content:"";width:4px;height:12px;border-radius:2px;background:var(--blue);flex:none}
 .psec:not(:first-child){margin-top:16px}
-.evtl{position:relative;padding-left:18px}
-.evtl::before{content:"";position:absolute;left:5px;top:8px;bottom:8px;width:2px;background:var(--line)}
-.evrow{position:relative;display:flex;gap:8px;padding:4px 0}
-.evrow>i{position:absolute;left:-18px;top:50%;transform:translateY(-50%);width:8px;height:8px;border-radius:99px;border:2px solid #fff;box-sizing:content-box;background:var(--blue)}
-.evrow>i.success{background:#2E9E6B}
-.evrow>i.failed{background:var(--red)}
-.evrow>i.skipped{background:#9AA1AD}
-.evtxt b{font-size:12.5px;font-weight:500;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-block;max-width:170px;vertical-align:bottom}
-.evtxt span{margin-left:6px;font-size:11px;color:var(--faint)}
+.evtl{margin:2px 0}
+.evtl :deep(.n-timeline-item-content__text){font-size:12.5px;font-weight:500;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}
+.evtl :deep(.n-timeline-item-content__time){font-size:11px;color:var(--faint)}
 .runrows{display:flex;flex-direction:column}
 .runrow{display:flex;align-items:center;gap:8px;padding:5px 0}
 .runrow>i{flex:none;width:8px;height:8px;border-radius:99px;background:#2E9E6B}
 .runrow>i.failed{background:var(--red)}
 .runrow>i.skipped{background:#9AA1AD}
+.runrow .n-tag{font-size:10.5px;font-weight:600;flex:none}
 .rinfo{flex:1;min-width:0}
 .rinfo b{display:block;font-size:12.5px;font-weight:600;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rinfo span{display:block;margin-top:1px;font-size:11px;color:var(--faint)}
 .runrow>em{flex:none;font-style:normal;font-size:11.5px;color:var(--muted)}
-.runrow>em.err{color:var(--red)}
 .mstats{display:flex;gap:8px}
-.mstats>div{flex:1;background:#F7F8FB;border-radius:10px;padding:8px 4px;text-align:center}
+.mstats>div{flex:1;background:#F7F8FB;border-radius:10px;padding:8px 4px;text-align:center;transition:background .2s,transform .2s var(--ease)}
+.mstats>div:hover{background:#F0F4FF;transform:translateY(-2px)}
 .mstats b{display:block;font:800 15px/1.2 'Noto Sans SC',sans-serif;color:var(--ink)}
 .mstats span{display:block;margin-top:2px;font-size:10.5px;color:var(--muted)}
 .ecap{margin:6px 0 0;font-size:11.5px;line-height:1.7;color:var(--faint)}
-.mlink{display:inline-block;margin-top:12px;font-size:12.5px;font-weight:600;color:var(--blue);text-decoration:none}
+.mlink{display:inline-block;margin-top:12px;font-size:12.5px;font-weight:600;color:var(--blue);text-decoration:none;transition:transform .2s var(--ease)}
 .mlink:hover{text-decoration:underline}
 
 /* ≤1200px：右栏隐藏，单列；≤760px 行式列表再简化 */

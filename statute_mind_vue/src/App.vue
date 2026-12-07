@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { NConfigProvider } from 'naive-ui'
+import { NConfigProvider, NMessageProvider } from 'naive-ui'
 import TopBar from '@/components/TopBar.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import AiLawyer from '@/components/AiLawyer.vue'
@@ -35,6 +35,7 @@ watch(() => route.name, (n, o) => {
 
 <template>
   <NConfigProvider :theme-overrides="themeOverrides">
+    <NMessageProvider>
     <TopBar />
     <main>
       <RouterView v-slot="{ Component }">
@@ -45,6 +46,7 @@ watch(() => route.name, (n, o) => {
     </main>
     <SiteFooter />
     <AiLawyer />
+    </NMessageProvider>
   </NConfigProvider>
 </template>
 
