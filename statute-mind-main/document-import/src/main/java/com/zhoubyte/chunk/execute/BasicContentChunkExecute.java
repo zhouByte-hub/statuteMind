@@ -39,7 +39,7 @@ public class BasicContentChunkExecute implements ChunkExecute{
         try{
             return BlockType.valueOf(content) == BlockType.TEXT;
         }catch (Exception e) {
-            log.error("ImageChunkExecute.support 方法解析失败", e);
+            log.error("BasicContentChunkExecute.support 方法解析失败", e);
             return false;
         }
     }

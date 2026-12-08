@@ -17,6 +17,8 @@ import java.util.*;
 @RequiredArgsConstructor
 public class StructureAwareChunk {
 
+    private static final String DEFAULT_SECTION_PATH = "[default]";
+
     private final ChunkProperties chunkProperties;
     private final List<ChunkExecute> chunkExecutes;
 
@@ -55,6 +57,8 @@ public class StructureAwareChunk {
                     continue;
                 }
                 String sectionPath = sectionPath(titleStack, titles);
+                // 标题语义注入分片内容，避免短分片脱离上下文导致召回失败
+                String contextPrefix = DEFAULT_SECTION_PATH.equals(sectionPath) ? "" : sectionPath;
                 for (ChunkExecute chunkExecute : chunkExecutes) {
                     if(!chunkExecute.support(block.getType().name())){
                         continue;
@@ -62,6 +66,11 @@ public class StructureAwareChunk {
                     List<ChunkResult> chunkResults = chunkExecute.blockToChunk(block, sectionPath, chunkProperties);
                     if(chunkResults.isEmpty()) {
                         continue;
+                    }
+                    if(!contextPrefix.isEmpty()) {
+                        for (ChunkResult chunkResult : chunkResults) {
+                            chunkResult.setContent(contextPrefix + "\n" + chunkResult.getContent());
+                        }
                     }
                     if(!pendingPictures.isEmpty()) {
                         chunkResults.getFirst().setBindPictures(new ArrayList<>(pendingPictures));
@@ -98,9 +107,12 @@ public class StructureAwareChunk {
 
     private String sectionPath(Deque<int[]> titleStack, List<String> titles) {
         if(titles.isEmpty()) {
-            return "[default]";
+            return DEFAULT_SECTION_PATH;
         }
-        return titleStack.stream()
+        // titleStack 栈顶为最深层标题，需反转为由浅到深拼接
+        List<int[]> ordered = new ArrayList<>(titleStack);
+        Collections.reverse(ordered);
+        return ordered.stream()
                 .map(item -> titles.get(item[1]))
                 .reduce((a, b) -> a + ">" + b)
                 .orElse("");
