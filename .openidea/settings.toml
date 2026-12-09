@@ -1,0 +1,5 @@
+[languages.java]
+jdk = "D:/zjn/jdk"
+[languages.java.maven]
+home = 'D:\zjn\apache-maven-3.10.2'
+userSettings = 'D:\zjn\apache-maven-3.10.2\conf\settings.xml'
