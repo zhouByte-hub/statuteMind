@@ -16,6 +16,10 @@ scorpio:
     import-file-size: 10
     task-lock-time: 10
     upload-temp-path: /Users/zhoubyte/project/tmp
+    sse-log:
+      enabled: true
+      timeout: 600
+      push-interval: 2
   chunk:
     chunk-size: 500
     overlap: 50

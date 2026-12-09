@@ -66,8 +66,8 @@ public class DoclingAnalyseStructureParser implements DocumentParser {
     }
 
     @Override
-    public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
-        return context.executeStep(filename, "Docling解析器解析文档", parseStep -> {
+    public ParsedDocument parse(String content, String filename, String taskId, DocumentParseContext context) {
+        return context.executeStep(taskId, filename, "Docling解析器解析文档", parseStep -> {
             DoclingDocument document;
             try {
                 document = objectMapper.readValue(content, DoclingDocument.class);

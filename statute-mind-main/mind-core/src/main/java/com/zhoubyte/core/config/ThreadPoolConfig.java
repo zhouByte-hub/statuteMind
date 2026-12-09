@@ -5,7 +5,10 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Configuration
 public class ThreadPoolConfig {
@@ -26,6 +29,19 @@ public class ThreadPoolConfig {
         threadPoolTaskExecutor.setAwaitTerminationSeconds(60);
         threadPoolTaskExecutor.initialize();
         return threadPoolTaskExecutor;
+    }
+
+    /**
+     * 导入日志 SSE 推送的轮询调度线程池，每个连接占用一个调度任务
+     */
+    @Bean(name = "importLogSseScheduler", destroyMethod = "shutdownNow")
+    public ScheduledExecutorService importLogSseScheduler() {
+        AtomicInteger index = new AtomicInteger(1);
+        return Executors.newScheduledThreadPool(16, runnable -> {
+            Thread thread = new Thread(runnable, "importLogSse-" + index.getAndIncrement());
+            thread.setDaemon(true);
+            return thread;
+        });
     }
 
 }

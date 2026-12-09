@@ -12,6 +12,7 @@ import com.zhoubyte.core.model.response.InitUploadResponse;
 import com.zhoubyte.core.model.response.UploadTaskProgress;
 import com.zhoubyte.s3.UploadState;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.util.List;
@@ -44,5 +45,4 @@ public interface ImportService {
     UploadTaskProgress uploadTaskProgress(String uploadId) throws IOException;
 
 
-    Page<ImportTaskEntity> importTaskList(ImportTaskQuery taskQuery);
 }

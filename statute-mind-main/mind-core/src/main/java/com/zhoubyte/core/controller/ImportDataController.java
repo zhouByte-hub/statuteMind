@@ -77,15 +77,4 @@ public class ImportDataController {
     }
 
 
-    @PostMapping(value = "/task:list")
-    public Result importTaskList(@RequestBody ImportTaskQuery importTaskQuery) {
-        return Result.success(importService.importTaskList(importTaskQuery));
-    }
-
-    @GetMapping(value = "/logs/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter streamImportLogs(@RequestParam("taskId") String taskId) {
-        return null;
-    }
-
-
 }

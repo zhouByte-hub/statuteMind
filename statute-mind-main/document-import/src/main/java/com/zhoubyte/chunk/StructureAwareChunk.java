@@ -22,15 +22,15 @@ public class StructureAwareChunk {
     private final ChunkProperties chunkProperties;
     private final List<ChunkExecute> chunkExecutes;
 
-    public List<ChunkResult> chunk(ParsedDocument document, DocumentParseContext context) {
-        return this.chunk(document, chunkProperties, context);
+    public List<ChunkResult> chunk(ParsedDocument document, String taskId, DocumentParseContext context) {
+        return this.chunk(document, chunkProperties, taskId, context);
     }
 
     /**
      * 结构化chunk
      */
-    public List<ChunkResult> chunk(ParsedDocument document, ChunkProperties chunkProperties, DocumentParseContext context) {
-        return context.executeStep(document.getFilename(), "结构化chunk", documentParseStep -> {
+    public List<ChunkResult> chunk(ParsedDocument document, ChunkProperties chunkProperties, String taskId, DocumentParseContext context) {
+        return context.executeStep(taskId, document.getFilename(), "结构化chunk", documentParseStep -> {
             List<ChunkResult> result = new LinkedList<>();
             Deque<int[]> titleStack = new ArrayDeque<>(); // [level, index]
             List<String> titles = new LinkedList<>();

@@ -30,6 +30,7 @@ public class DoclingTest {
     private static final String FILE_PATH = "/Users/zhoubyte/project/java/statuteMind/docs/docling/result/Markdown复杂解析测试样本.md";
     private static final String RESULT_PATH = "/Users/zhoubyte/project/java/statuteMind/docs/docling/result/wordTojson.json";
     private static final String DOCLING_URL = "http://localhost:5001";
+    private static final String TASK_ID = "test-task";
 
     @Test
     public void testDoPostRequest() throws Exception {
@@ -72,8 +73,8 @@ public class DoclingTest {
             ScorpioContext context = new ScorpioContext();
 
             // 直接调用解析器时需先初始化上下文（生产环境由 ParserRouter 完成）
-            context.getDocumentParseContext().initParseStep("temp.docx", "路由选择解析器");
-            ParsedDocument parse = parser.parse(content, "temp.docx", context.getDocumentParseContext());
+            context.getDocumentParseContext().initParseStep(TASK_ID, "temp.docx", "路由选择解析器");
+            ParsedDocument parse = parser.parse(content, "temp.docx", TASK_ID, context.getDocumentParseContext());
             printSummary(parse);
         } catch (IOException e) {
             throw new RuntimeException(e);
@@ -88,8 +89,8 @@ public class DoclingTest {
             props.setSupport(List.of("md", "markdown", "docx", "xlsx", "xlsm", "pdf"));
             DocumentParser parser = new DoclingAnalyseStructureParser(props, new ChunkProperties());
             ScorpioContext context = new ScorpioContext();
-            context.getDocumentParseContext().initParseStep("temp.docx", "路由选择解析器");
-            ParsedDocument parse = parser.parse(content, "temp.docx", context.getDocumentParseContext());
+            context.getDocumentParseContext().initParseStep(TASK_ID, "temp.docx", "路由选择解析器");
+            ParsedDocument parse = parser.parse(content, "temp.docx", TASK_ID, context.getDocumentParseContext());
 
             SemanticSplitterFunction splitter = new SemanticSplitterFunction() {
                 @Override
@@ -104,7 +105,7 @@ public class DoclingTest {
             };
             StructureAwareChunk chunk = new StructureAwareChunk(new ChunkProperties(),
                     List.of(new BasicContentChunkExecute(splitter), new TableChunkExecute()));
-            List<ChunkResult> results = chunk.chunk(parse, context.getDocumentParseContext());
+            List<ChunkResult> results = chunk.chunk(parse, TASK_ID, context.getDocumentParseContext());
             System.out.println("分片总数: " + results.size());
             results.stream().limit(8).forEach(result -> System.out.println("[" + result.getBlockType()
                     + "][" + result.getSectionPath() + "] "

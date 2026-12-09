@@ -117,7 +117,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     // 上下文中的文件名以 initParseStep 注册的为准，后续步骤必须使用同一名称
                     String contextFilename = fileMetadata.getFilename();
                     // 1. 分块
-                    ParsedDocument parsedDocument = executeParse(uploadState, contextFilename, documentParseContext);
+                    ParsedDocument parsedDocument = executeParse(uploadState, contextFilename, taskId, documentParseContext);
                     if(parsedDocument == null) {
                         log.error("解析失败，解析对象为空");
                         return;
@@ -125,7 +125,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     // 2. 分片
                     List<ChunkEntity> chunkEntityList = structureChunk(parsedDocument, documentParseContext, uploadState, taskId);
                     // 3. 分片向量化
-                    documentParseContext.executeStep(contextFilename, "数据Embedding", embedStep -> {
+                    documentParseContext.executeStep(taskId, contextFilename, "数据Embedding", embedStep -> {
                         long current = 1;
                         for (ChunkEntity chunkEntity : chunkEntityList) {
                             chunkEntity.setEmbedding(embeddingModel.embed(chunkEntity.getContent()));
@@ -133,7 +133,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                         }
                     }, false);
                     // 4. 数据持久化
-                    documentParseContext.executeStep(contextFilename, "数据持久化", persistStep -> {
+                    documentParseContext.executeStep(taskId, contextFilename, "数据持久化", persistStep -> {
                         chunkService.saveOrUpdateBatch(chunkEntityList);
                     }, false);
                     List<String> chunkIdList = chunkEntityList.stream().map(ChunkEntity::getId).toList();
@@ -159,10 +159,12 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         taskEntity.setMsg(objectMapper.writeValueAsString(failed));
         taskEntity.setFailedCount(failed.size());
         this.updateImportTaskStatus(taskEntity, ImportTaskStatus.END);
+        // 日志已全部落库，清理上下文释放内存
+        documentParseContext.removeContext(taskId);
     }
 
-    private ParsedDocument executeParse(UploadState uploadState, String filename, DocumentParseContext documentParseContext) {
-        return documentParseContext.executeStep(filename, "解析文档-内容分块", step -> {
+    private ParsedDocument executeParse(UploadState uploadState, String filename, String taskId, DocumentParseContext documentParseContext) {
+        return documentParseContext.executeStep(taskId, filename, "解析文档-内容分块", step -> {
             byte[] fileData = fileStorageService.getFileContent(uploadState.getKey());
             // 上下文中的文件名以 initParseStep 注册的为准，后续步骤必须使用同一名称
             ConvertDocumentRequest convertRequest = ConvertDocumentRequest.builder()
@@ -180,7 +182,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                 Object jsonContent = response.getDocument().getJsonContent();
                 // jsonContent 是嵌套对象而非字符串，需序列化为合法 JSON 再交给解析器
                 String documentJson = jsonContent instanceof String json ? json : objectMapper.writeValueAsString(jsonContent);
-                return parserRouter.parse(documentJson, filename, documentParseContext);
+                return parserRouter.parse(documentJson, filename, taskId, documentParseContext);
             }catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -190,8 +192,8 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     private List<ChunkEntity> structureChunk(ParsedDocument document, DocumentParseContext context, UploadState uploadState, String taskId) {
         String filename = uploadState.getFilename();
         // 分片预处理
-        return context.executeStep(filename, "chunk预处理-转换", preStep -> {
-            List<ChunkResult> chunk = structureAwareChunk.chunk(document, context);
+        return context.executeStep(taskId, filename, "chunk预处理-转换", preStep -> {
+            List<ChunkResult> chunk = structureAwareChunk.chunk(document, taskId, context);
             List<ChunkEntity> entities = new ArrayList<>(chunk.size());
             long current = 1;
             for (ChunkResult chunkResult : chunk) {
@@ -235,7 +237,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     importTaskLogsEntity.setLogType(ImportTaskLogEnum.IMPORT_TASK.name());
                     return importTaskLogsEntity;
                 });
-        String jsonString = JSONArray.toJSONString(context.findParseStep(filename));
+        String jsonString = JSONArray.toJSONString(context.findParseStep(taskId, filename));
         entity.setContent(jsonString);
         importTaskLogsMapper.insertOrUpdate(entity);
     }

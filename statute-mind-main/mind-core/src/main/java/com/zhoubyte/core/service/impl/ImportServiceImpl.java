@@ -1,17 +1,11 @@
 package com.zhoubyte.core.service.impl;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.core.common.RedisConstant;
-import com.zhoubyte.core.model.entity.db.ChunkEntity;
 import com.zhoubyte.core.model.enums.ImportTaskStatus;
 import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
-import com.zhoubyte.core.model.request.ImportTaskQuery;
 import com.zhoubyte.core.model.response.FileMergeResponse;
 import com.zhoubyte.core.model.response.ImportTaskResponse;
-import com.zhoubyte.core.repository.db.ChunkMapper;
 import com.zhoubyte.core.repository.db.ImportTaskMapper;
 import com.zhoubyte.core.service.ImportService;
 import com.zhoubyte.s3.FileStorageService;
@@ -40,7 +34,6 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.*;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -52,7 +45,6 @@ public class ImportServiceImpl implements ImportService {
     private final ImportProperties importProperties;
     private final StringRedisTemplate redisTemplate;
     private final ImportTaskMapper importTaskMapper;
-    private final ChunkMapper chunkMapper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final String TEMP_CHUNK_PATH = "chunks";
@@ -243,49 +235,23 @@ public class ImportServiceImpl implements ImportService {
 
 
     private boolean deleteRecursivePath(Path path) {
-        if(!Files.exists(path)) {
+        if (!Files.exists(path)) {
             return true;
         }
         // walk 是前序遍历（父目录先于子项），必须倒序后最深子项先删。
-        try(Stream<Path> walk = Files.walk(path).sorted(Comparator.reverseOrder())) {
+        try (Stream<Path> walk = Files.walk(path).sorted(Comparator.reverseOrder())) {
             return walk.allMatch(item -> {
-                try{
+                try {
                     return Files.deleteIfExists(item);
-                }catch (IOException e) {
+                } catch (IOException e) {
                     log.warn("删除失败：{}", item, e);
                     return false;
                 }
             });
-        }catch (IOException e) {
+        } catch (IOException e) {
             log.warn("递归删除失败：{}", path, e);
             return false;
         }
     }
 
-
-    @Override
-    public Page<ImportTaskEntity> importTaskList(ImportTaskQuery taskQuery) {
-        int page = Math.max(0, taskQuery.getPage()), size = Math.max(10, taskQuery.getSize());
-        LambdaQueryWrapper<ImportTaskEntity> taskWrapper = Wrappers.<ImportTaskEntity>lambdaQuery()
-                .eq(StringUtils.isNotEmpty(taskQuery.getStatus()), ImportTaskEntity::getTaskStatus, taskQuery.getStatus())
-                .like(StringUtils.isNotEmpty(taskQuery.getQuery()), ImportTaskEntity::getUploadFilesJson, taskQuery.getQuery());
-        Page<ImportTaskEntity> result = importTaskMapper.selectPage(new Page<>(page, size), taskWrapper);
-        List<String> taskIdList = result.getRecords().stream().map(ImportTaskEntity::getTaskId).toList();
-        LambdaQueryWrapper<ChunkEntity> chunkWrapper = Wrappers.lambdaQuery(ChunkEntity.class)
-                .select(ChunkEntity::getSourceFile, ChunkEntity::getTargetFile)
-                .in(ChunkEntity::getTaskId, taskIdList);
-        Map<String, List<ChunkEntity>> collect = chunkMapper.selectList(chunkWrapper)
-                .stream().collect(Collectors.groupingBy(ChunkEntity::getTaskId));
-        for (ImportTaskEntity record : result.getRecords()) {
-            List<ChunkEntity> chunkEntities = collect.get(record.getTaskId());
-            if(chunkEntities == null || chunkEntities.isEmpty()) {
-                continue;
-            }
-            List<Map<String, String>> list = chunkEntities.stream()
-                    .map(chunk -> Map.of("filename", chunk.getSourceFile(), "path", chunk.getTargetFile()))
-                    .toList();
-            record.setFileList(list);
-        }
-        return result;
-    }
 }

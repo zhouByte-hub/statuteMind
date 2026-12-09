@@ -18,7 +18,7 @@ public class ParserRouter {
 
     private final List<DocumentParser> parsers;
 
-    public ParsedDocument parse(String content, String filename, DocumentParseContext context) {
+    public ParsedDocument parse(String content, String filename, String taskId, DocumentParseContext context) {
         if(StringUtils.isEmpty(filename)) {
             throw new RuntimeException("导入的文件未解析到文件名");
         }
@@ -32,11 +32,11 @@ public class ParserRouter {
         if(parserList.isEmpty()) {
             throw new RuntimeException("暂不支持解析[" + extension + "]格式文件");
         }
-        return context.executeStep(filename, "解析路由选择器", parseStep -> {
+        return context.executeStep(taskId, filename, "解析路由选择器", parseStep -> {
             Exception parserException;
             try{
                 for (DocumentParser documentParser : parserList) {
-                    ParsedDocument parse = documentParser.parse(content, filename, context);
+                    ParsedDocument parse = documentParser.parse(content, filename, taskId, context);
                     if(parse != null && !parse.getBlocks().isEmpty()) {
                         log.info("{}解析成功，分块长度：{}", filename, parse.getBlocks().size());
                         return parse;
