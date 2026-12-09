@@ -1,8 +1,11 @@
 <template>
-  <div class="mcard" :class="{ warn: status === 'warn' }" role="status">
-    <span class="lb">{{ label }}</span>
+  <div class="mcard" :class="status" role="status">
+    <div class="top">
+      <span class="lb">{{ label }}</span>
+      <span v-if="tag" class="tg">{{ tag }}</span>
+    </div>
     <span class="val num-tab">{{ value }}<small v-if="unit">{{ unit }}</small></span>
-    <span class="sub">{{ sub }}</span>
+    <span class="sub" :title="sub">{{ sub }}</span>
   </div>
 </template>
 

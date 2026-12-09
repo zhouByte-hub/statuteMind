@@ -6,14 +6,14 @@
   animation:impDrop .35s var(--ease) both;transition:border-color .2s,box-shadow .2s;
 }
 .impBubble:hover{box-shadow:0 14px 36px rgba(23,26,33,.2)}
-.impBubble.run{border-color:#B9C7F5}
+.impBubble.run{border-color:#C9D3FA}
 .impBubble.ok{border-color:#BFDFCB}
 .impBubble.err{border-color:#F1B9B4}
 @keyframes impDrop{from{opacity:0;transform:translateY(-12px)}to{opacity:1;transform:none}}
 .bIco{flex:none;width:26px;height:26px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;color:#fff}
 .impBubble.run .bIco{background:var(--blue)}
-.impBubble.ok .bIco{background:#1E7B4F}
-.impBubble.err .bIco{background:#D93025}
+.impBubble.ok .bIco{background:var(--ok)}
+.impBubble.err .bIco{background:var(--bad)}
 /* 进行中旋转指示 */
 .spin{width:12px;height:12px;border-radius:99px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;display:inline-block;animation:impSpin .8s linear infinite}
 @keyframes impSpin{to{transform:rotate(360deg)}}

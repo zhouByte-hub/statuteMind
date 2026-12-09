@@ -9,3 +9,6 @@ const NAVS = [
   { name: 'workflow', label: '工作流' },
   { name: 'monitor', label: '运行监控' }
 ]
+
+/** 条文详情属于「法条检索」的二级页，导航高亮回落到检索 */
+const isOn = name => route.name === name || (name === 'search' && route.name === 'statute')

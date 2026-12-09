@@ -1,24 +1,40 @@
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId } from 'vue'
 
 /**
  * 轻量实时折线图（SVG 手绘，支持多序列与 null 断点）。
  * props:
  *  - series: [{ name, color, points: number[] }]，null 值断线
  *  - unit / height / max: 纵轴单位、高度、纵轴上限（缺省自适应）
+ *  - threshold / thresholdLabel: 阈值虚线及其标注
+ *  - xLabels: 横轴两端文案（如 ['60 秒前', '现在']）
+ * 宽度按容器实测像素绘制，避免 viewBox 拉伸导致文字变形。
  */
 const props = defineProps({
   series: { type: Array, default: () => [] },
   unit: { type: String, default: '' },
-  height: { type: Number, default: 130 },
-  max: { type: Number, default: 0 }
+  height: { type: Number, default: 150 },
+  max: { type: Number, default: 0 },
+  threshold: { type: Number, default: 0 },
+  thresholdLabel: { type: String, default: '' },
+  xLabels: { type: Array, default: () => [] }
 })
 
-const W = 520
-const H = 130
-const PAD_L = 40
-const PAD_R = 10
-const PAD_T = 12
-const PAD_B = 18
+const uid = useId()
+const wrap = ref(null)
+const W = ref(520)
+let ro = null
+
+onMounted(() => {
+  if(!wrap.value) return
+  const sync = () => { W.value = Math.max(260, Math.round(wrap.value.clientWidth)) }
+  sync()
+  ro = new ResizeObserver(sync)
+  ro.observe(wrap.value)
+})
+onBeforeUnmount(() => ro?.disconnect())
+
+const H = computed(() => props.height)
+const PAD = { l: 42, r: 12, t: 14, b: 22 }
 
 const n = computed(() => Math.max(...props.series.map(s => s.points.length), 2))
 
@@ -26,30 +42,40 @@ const yMax = computed(() => {
   if(props.max) return props.max
   let m = 0
   for(const s of props.series) for(const v of s.points) if(v != null && v > m) m = v
+  if(props.threshold > m) m = props.threshold
   return m <= 0 ? 1 : m * 1.15
 })
 
-function x(i){ return PAD_L + i / (n.value - 1) * (W - PAD_L - PAD_R) }
-function y(v){ return PAD_T + (1 - v / yMax.value) * (H - PAD_T - PAD_B) }
+function x(i){ return PAD.l + i / (n.value - 1) * (W.value - PAD.l - PAD.r) }
+function y(v){ return PAD.t + (1 - v / yMax.value) * (H.value - PAD.t - PAD.b) }
 
-/** 一条序列的折线路径（null 断开成多段）+ 末端点 */
+/** 一条序列：按 null 断点切成多段，分别生成折线与面积路径，并给出末端点与峰值 */
 const lines = computed(() => props.series.map(s => {
-  const segs = []
-  let d = ''
-  let prev = null
+  const runs = []
+  let cur = null
   s.points.forEach((v, i) => {
-    if(v == null){ prev = null; return }
-    d += (prev === null ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)
-    prev = v
+    if(v == null){ cur = null; return }
+    if(!cur){ cur = []; runs.push(cur) }
+    cur.push({ x: x(i), y: y(v) })
   })
-  if(d) segs.push(d)
+  const base = H.value - PAD.b
   let dot = null
   for(let i = s.points.length - 1; i >= 0; i--){
     if(s.points[i] != null){ dot = { x: x(i), y: y(s.points[i]), v: s.points[i] }; break }
   }
-  return { name: s.name, color: s.color, segs, dot }
+  const peak = s.points.reduce((m, v) => v != null && v > m ? v : m, null)
+  return {
+    name: s.name,
+    color: s.color,
+    dot, peak,
+    line: runs.map(r => r.map((p, i) => (i ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1)).join(' ')),
+    area: runs.filter(r => r.length > 1).map(r =>
+      `M${r[0].x.toFixed(1)} ${base} ` + r.map(p => `L${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ') + ` L${r[r.length - 1].x.toFixed(1)} ${base} Z`)
+  }
 }))
 
+const hasData = computed(() => lines.value.some(l => l.dot))
+const thY = computed(() => props.threshold > 0 && props.threshold <= yMax.value ? y(props.threshold) : null)
 const yTicks = computed(() => [1, .5, 0].map(f => ({ y: y(yMax.value * f), label: fmt(yMax.value * f) })))
 
 function fmt(v){
