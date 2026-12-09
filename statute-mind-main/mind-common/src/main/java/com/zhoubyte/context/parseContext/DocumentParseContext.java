@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -137,6 +138,18 @@ public class DocumentParseContext {
         }
     }
 
+    public void executeStep(String documentName, String stepName, Consumer<DocumentParseStep> action, boolean recursion) {
+        DocumentParseStep parseStep = this.addStep(documentName, stepName, recursion);
+        parseStep.start();
+        try {
+            action.accept(parseStep);
+            parseStep.complete();
+        } catch (Exception e) {
+            parseStep.fail(e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+            throw e;
+        }
+    }
+
     private DocumentParseStep findLastNode(List<DocumentParseStep> documentParseSteps) {
         if(documentParseSteps == null || documentParseSteps.isEmpty()) {
             return null;
@@ -147,6 +160,26 @@ public class DocumentParseContext {
             lastDocumentParseStep = findLastNode(lastDocumentParseStep.getSubStep());
         }
         return lastDocumentParseStep;
+    }
+
+    public void removeContext(String key) {
+        Map<String, List<DocumentParseStep>> context = parseStepContext.get();
+        if(!context.containsKey(key)) {
+            return;
+        }
+        context.remove(key);
+    }
+
+    public void clean() {
+        parseStepContext.remove();
+    }
+
+    public List<DocumentParseStep> findParseStep(String key) {
+        Map<String, List<DocumentParseStep>> context = parseStepContext.get();
+        if(!context.containsKey(key)) {
+            return List.of();
+        }
+        return context.get(key);
     }
 
 

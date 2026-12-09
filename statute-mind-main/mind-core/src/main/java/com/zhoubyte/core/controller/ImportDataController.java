@@ -9,8 +9,10 @@ import com.zhoubyte.s3.UploadState;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
@@ -79,4 +81,11 @@ public class ImportDataController {
     public Result importTaskList(@RequestBody ImportTaskQuery importTaskQuery) {
         return Result.success(importService.importTaskList(importTaskQuery));
     }
+
+    @GetMapping(value = "/logs/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamImportLogs(@RequestParam("taskId") String taskId) {
+        return null;
+    }
+
+
 }

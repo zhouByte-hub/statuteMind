@@ -1,4 +1,4 @@
-package com.zhoubyte.core.model.dto;
+package com.zhoubyte.core.model.enums;
 
 public enum ImportTaskStatus {
 

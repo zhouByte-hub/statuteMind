@@ -4,12 +4,14 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.zhoubyte.core.model.dto.ImportTaskStatus;
+import com.zhoubyte.core.model.enums.ImportTaskStatus;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
 
 @Data
 @AllArgsConstructor
@@ -40,6 +42,9 @@ public class ImportTaskEntity {
 
     @TableField("failed_count")
     private int failedCount;
+
+    @TableField(exist = false)
+    private List<Map<String, String>> fileList;
 
 
     public void updateTaskStatus(ImportTaskStatus taskStatus) {

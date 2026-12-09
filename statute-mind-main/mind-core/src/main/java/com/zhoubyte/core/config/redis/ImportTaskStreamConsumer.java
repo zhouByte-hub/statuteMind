@@ -1,9 +1,16 @@
 package com.zhoubyte.core.config.redis;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.zhoubyte.chunk.ChunkResult;
-import com.zhoubyte.core.model.dto.ImportTaskStatus;
+import com.zhoubyte.context.parseContext.DocumentParseStep;
+import com.zhoubyte.core.model.entity.db.ImportTaskLogsEntity;
+import com.zhoubyte.core.model.enums.ImportTaskLogEnum;
+import com.zhoubyte.core.model.enums.ImportTaskStatus;
 import com.zhoubyte.core.model.entity.db.ChunkEntity;
 import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
+import com.zhoubyte.core.repository.db.ImportTaskLogsMapper;
 import com.zhoubyte.core.service.ChunkService;
 import com.zhoubyte.docling.ConvertDocumentRequest;
 import com.zhoubyte.docling.ConvertDocumentResponse;
@@ -57,6 +64,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
     private final ImportTaskMapper importTaskMapper;
     private final ChunkService chunkService;
     private final DoclingRestClient restClient;
+    private final ImportTaskLogsMapper importTaskLogsMapper;
 
     @Value("${scorpio.chunk.cjk-size:2}")
     private Integer cjkSize;
@@ -123,12 +131,10 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                             chunkEntity.setEmbedding(embeddingModel.embed(chunkEntity.getContent()));
                             embedStep.progress(current++, chunkEntityList.size());
                         }
-                        return null;
                     }, false);
                     // 4. 数据持久化
                     documentParseContext.executeStep(contextFilename, "数据持久化", persistStep -> {
                         chunkService.saveOrUpdateBatch(chunkEntityList);
-                        return null;
                     }, false);
                     List<String> chunkIdList = chunkEntityList.stream().map(ChunkEntity::getId).toList();
                     Map<String, String> body = Map.of(
@@ -141,6 +147,7 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
                     // 打印完整堆栈，便于定位真实抛出点
                     log.error("{}分块失败", uploadState.getKey(), e);
                 }
+                this.updateImportTaskLog(documentParseContext, uploadState.getFilename(), taskId);
             }, fileImportExecutor);
             futureList.add(futureItem);
         }
@@ -214,5 +221,22 @@ public class ImportTaskStreamConsumer implements StreamListener<String, MapRecor
         }
         taskEntity.updateTaskStatus(taskStatus);
         importTaskMapper.updateById(taskEntity);
+    }
+
+    private synchronized void updateImportTaskLog(DocumentParseContext context, String filename, String taskId) {
+        List<ImportTaskLogsEntity> taskLogs = importTaskLogsMapper.selectList(Wrappers.lambdaQuery(ImportTaskLogsEntity.class).eq(ImportTaskLogsEntity::getTaskId, taskId));
+        ImportTaskLogsEntity entity = taskLogs.stream()
+                .filter(item -> item.getFilename().equals(filename))
+                .findFirst()
+                .orElseGet(() -> {
+                    ImportTaskLogsEntity importTaskLogsEntity = new ImportTaskLogsEntity();
+                    importTaskLogsEntity.setFilename(filename);
+                    importTaskLogsEntity.setTaskId(taskId);
+                    importTaskLogsEntity.setLogType(ImportTaskLogEnum.IMPORT_TASK.name());
+                    return importTaskLogsEntity;
+                });
+        String jsonString = JSONArray.toJSONString(context.findParseStep(filename));
+        entity.setContent(jsonString);
+        importTaskLogsMapper.insertOrUpdate(entity);
     }
 }

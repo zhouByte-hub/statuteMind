@@ -62,4 +62,10 @@ public class ChunkEntity {
     @TableField("task_id")
     private String taskId;
 
+    @TableField("expired")
+    private boolean expired;                    // 是否过期
+
+    @TableField("is_deleted")
+    private boolean isDeleted;                  // 是否已删除
+
 }

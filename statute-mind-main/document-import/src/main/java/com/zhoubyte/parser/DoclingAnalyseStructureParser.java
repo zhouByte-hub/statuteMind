@@ -219,7 +219,7 @@ public class DoclingAnalyseStructureParser implements DocumentParser {
             // list 组整体合并为一个文本块，层级用缩进表达
             case LIST_LABEL -> mergeList(group, page, registry, emitted, aggregator);
             default -> {
-                // section/comment_section 等容器仅组织层级，不产出块
+                log.info("{}, section/comment_section 等容器仅组织层级，不产出块", label);
             }
         }
     }

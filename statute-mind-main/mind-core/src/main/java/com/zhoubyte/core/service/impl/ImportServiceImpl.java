@@ -5,13 +5,13 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.zhoubyte.config.ImportProperties;
 import com.zhoubyte.core.common.RedisConstant;
-import com.zhoubyte.core.model.dto.ImportTaskStatus;
+import com.zhoubyte.core.model.entity.db.ChunkEntity;
+import com.zhoubyte.core.model.enums.ImportTaskStatus;
 import com.zhoubyte.core.model.entity.db.ImportTaskEntity;
 import com.zhoubyte.core.model.request.ImportTaskQuery;
 import com.zhoubyte.core.model.response.FileMergeResponse;
 import com.zhoubyte.core.model.response.ImportTaskResponse;
-import com.zhoubyte.core.model.response.ImportTaskStatusResponse;
-import com.zhoubyte.core.model.response.ImportTaskLogResponse;
+import com.zhoubyte.core.repository.db.ChunkMapper;
 import com.zhoubyte.core.repository.db.ImportTaskMapper;
 import com.zhoubyte.core.service.ImportService;
 import com.zhoubyte.s3.FileStorageService;
@@ -29,7 +29,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.util.DigestUtils;
 import org.springframework.web.multipart.MultipartFile;
-import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
@@ -41,6 +40,7 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -52,6 +52,7 @@ public class ImportServiceImpl implements ImportService {
     private final ImportProperties importProperties;
     private final StringRedisTemplate redisTemplate;
     private final ImportTaskMapper importTaskMapper;
+    private final ChunkMapper chunkMapper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private static final String TEMP_CHUNK_PATH = "chunks";
@@ -264,11 +265,27 @@ public class ImportServiceImpl implements ImportService {
 
     @Override
     public Page<ImportTaskEntity> importTaskList(ImportTaskQuery taskQuery) {
-        int page = Math.max(0, taskQuery.getPage());
-        int size = Math.max(10, taskQuery.getSize());
-        LambdaQueryWrapper<ImportTaskEntity> wrapper = Wrappers.<ImportTaskEntity>lambdaQuery()
+        int page = Math.max(0, taskQuery.getPage()), size = Math.max(10, taskQuery.getSize());
+        LambdaQueryWrapper<ImportTaskEntity> taskWrapper = Wrappers.<ImportTaskEntity>lambdaQuery()
                 .eq(StringUtils.isNotEmpty(taskQuery.getStatus()), ImportTaskEntity::getTaskStatus, taskQuery.getStatus())
                 .like(StringUtils.isNotEmpty(taskQuery.getQuery()), ImportTaskEntity::getUploadFilesJson, taskQuery.getQuery());
-        return importTaskMapper.selectPage(new Page<>(page, size), wrapper);
+        Page<ImportTaskEntity> result = importTaskMapper.selectPage(new Page<>(page, size), taskWrapper);
+        List<String> taskIdList = result.getRecords().stream().map(ImportTaskEntity::getTaskId).toList();
+        LambdaQueryWrapper<ChunkEntity> chunkWrapper = Wrappers.lambdaQuery(ChunkEntity.class)
+                .select(ChunkEntity::getSourceFile, ChunkEntity::getTargetFile)
+                .in(ChunkEntity::getTaskId, taskIdList);
+        Map<String, List<ChunkEntity>> collect = chunkMapper.selectList(chunkWrapper)
+                .stream().collect(Collectors.groupingBy(ChunkEntity::getTaskId));
+        for (ImportTaskEntity record : result.getRecords()) {
+            List<ChunkEntity> chunkEntities = collect.get(record.getTaskId());
+            if(chunkEntities == null || chunkEntities.isEmpty()) {
+                continue;
+            }
+            List<Map<String, String>> list = chunkEntities.stream()
+                    .map(chunk -> Map.of("filename", chunk.getSourceFile(), "path", chunk.getTargetFile()))
+                    .toList();
+            record.setFileList(list);
+        }
+        return result;
     }
 }

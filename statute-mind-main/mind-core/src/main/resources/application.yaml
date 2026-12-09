@@ -35,3 +35,12 @@ spring:
 #    password: elastic
     connection-timeout: 3s
     socket-timeout: 30s
+
+mybatis-plus:
+  configuration:
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+  global-config:
+    db-config:
+      logic-delete-field: is_deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
